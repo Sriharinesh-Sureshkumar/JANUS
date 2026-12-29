@@ -1,0 +1,45 @@
+# JANUS
+
+JANUS will be a multi-agent system that takes bug reports, proves each bug with a failing test, fixes it, checks the fix and opens a pull request.
+
+**Status: early setup. None of that works yet.** This README describes only what exists.
+
+## What exists today
+
+- A sandbox that runs one untrusted command in a locked, throwaway container, with tests that attack it
+- A guard that stops Claude Code running git or GitHub CLI commands in this project, with tests
+- Project records: [status](docs/STATUS.md), [log](docs/PROJECT_LOG.md), [decisions](docs/DECISIONS.md), [architecture](docs/ARCHITECTURE.md) and [scores](docs/SCORES.md)
+
+## Run the checks
+
+You need [uv](https://docs.astral.sh/uv/) and Python 3.12 or later, with `python` on your PATH.
+
+```powershell
+uv sync
+uv run pytest
+uv run ruff check .
+```
+
+## Set up the sandbox
+
+You need Windows 11 with WSL 2. This creates a separate Ubuntu named `janus-sandbox` and installs Docker and gVisor inside it. Pass a folder to choose where it is stored. The default is `D:\WSL\janus-sandbox`.
+
+```powershell
+uv run python sandbox/setup.py
+uv run pytest -m sandbox
+```
+
+No container is a perfect wall. Do not put secrets in the sandbox.
+
+## Roadmap
+
+1. Core: evidence store, sandbox and verification gate
+2. One known bug, from report to verified patch
+3. Benchmark and scoring
+4. Finding bugs
+5. Proving and fixing bugs, with retries
+6. Real pull requests through GitHub
+7. Pull request reviews
+8. Slack and email reports
+9. Dashboard and approvals
+10. Security tests, final scores and deployment

@@ -1,0 +1,27 @@
+[project]
+name = "janus-agents"
+version = "0.0.0"
+description = "Finds, proves, fixes and reviews bugs. Early setup, no features yet."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Attacks on the real sandbox run only when asked: uv run pytest -m sandbox
+addopts = "-m 'not sandbox'"
+markers = ["sandbox: needs the janus-sandbox WSL system"]
+
+[tool.ruff]
+extend-exclude = ["_reference"]
+
+[tool.ruff.lint]
+# Style errors, likely mistakes, import order, common bugs, outdated syntax.
+select = ["E", "F", "I", "B", "UP"]
