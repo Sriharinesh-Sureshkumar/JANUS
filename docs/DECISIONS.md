@@ -11,7 +11,7 @@ Entries are never deleted. A changed decision is marked superseded and linked to
 | D-005 | What jobs JANUS needs | 13 jobs, 5 of them using a model | Decided |
 | D-006 | Which jobs become agents | | Open, due in the full build plan |
 | D-007 | Where untrusted code runs | Rootless Docker in its own WSL Ubuntu, on D: | Decided |
-| D-008 | Is gVisor on by default | | Open, due in T0.5 |
+| D-008 | Is gVisor on by default | Yes, with plain Docker as backup | Decided |
 
 In chat, D-004 was called D-003b, and D-005 and D-006 were both discussed as D-004.
 
@@ -161,11 +161,16 @@ Every option hides behind one small sandbox interface in JANUS, so it can be rep
 
 ## D-008: Is gVisor on by default?
 
-**Open.** Asked on 2026-12-29. gVisor stands between the code and the Linux kernel. All 40 attack tests pass with and without it.
+Date: 2026-12-29
+
+gVisor stands between the code and the Linux kernel. All 40 attack tests pass with and without it.
 
 - **A: On by default, plain Docker when a project does not work with it.** Each run records which one was used, and a before and after pair must use the same one. Stronger wall. Slower with many small files. Its process limit is approximate, and it does not count threads.
 - **B: Off by default, on when asked.** Fewer surprises with packages, exact process limit. Hostile code can reach the shared kernel more directly.
 - **C: gVisor only.** Strongest and simplest rule. Projects that do not work with it cannot be tested at all.
 
 **Recommended:** A.
-**Would change it:** many real projects fail under gVisor in Phase 2. Then B.
+**User's choice:** A.
+**User's reason:** not given.
+**Would reopen it:** many real projects fail under gVisor in Phase 2. Then B.
+**Not built yet:** the rule that switches a project to plain Docker. For now the caller chooses, and every result records which one was used.

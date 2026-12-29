@@ -13,7 +13,7 @@ Updated 2026-12-29.
 flowchart LR
     J[JANUS on Windows] -- command and input --> D
     subgraph W["janus-sandbox: a WSL system on D:, no Windows drives"]
-        D[Rootless Docker] --> B["Box: one command, no network, hard limits"]
+        D[Rootless Docker with gVisor] --> B["Box: one command, no network, hard limits"]
         S[Clean-up timer] -- removes overdue boxes --> B
     end
     B -- output, untrusted --> J
@@ -21,6 +21,7 @@ flowchart LR
 
 - A `Result` with an exit code means the command ran to its end. With no exit code, it was stopped for time, output, memory or a crash, and proves nothing.
 - A `SandboxError` means the sandbox failed, so nothing is known about the command.
+- gVisor is on by default. Plain Docker is the backup, and every `Result` records which one was used.
 - The output is untrusted. A program can print a fake success and choose its own exit code.
 - PLANNED: copying a project into the box, and installing its packages. Files in `/tmp` cannot be started as programs, which packages with compiled parts may need.
 

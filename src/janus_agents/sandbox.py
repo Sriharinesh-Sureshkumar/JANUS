@@ -17,6 +17,8 @@ DISTRO = "janus-sandbox"
 # python:3.12-slim on 2026-12-29
 IMAGE = "python@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76"
 
+GVISOR = "runsc"  # the default, see D-008
+PLAIN = "runc"  # only for projects that do not work with gVisor
 START_SECONDS = 20  # to start a box, before the command's own time begins
 
 _WSL = ["wsl.exe", "-d", DISTRO, "-u", "sandbox", "--cd", "/", "--exec"]
@@ -59,6 +61,7 @@ class Result:
     exit_code: int | None  # None when the command was stopped, so it proves nothing
     stdout: bytes
     stderr: bytes
+    runtime: str  # results are comparable only when this is the same
     stopped_for: str | None = None  # "time", "output", "memory" or "crash"
 
 
@@ -141,7 +144,7 @@ def wait_until_ready(seconds: float = 60) -> str:
     raise SandboxError(f"The sandbox did not start: {problem}")
 
 
-def run_args(name: str, limits: Limits, runtime: str | None = None) -> list[str]:
+def run_args(name: str, limits: Limits, runtime: str = GVISOR) -> list[str]:
     """The docker options that make up the walls."""
     memory = f"{limits.memory_mb}m"
     shared = max(1, limits.disk_mb // 4)
@@ -152,7 +155,7 @@ def run_args(name: str, limits: Limits, runtime: str | None = None) -> list[str]
         "run", "--interactive", "--init", "--pull=never",
         f"--name={name}", "--hostname=box", "--log-driver=none",
         f"--label=janus.seconds={lifetime}", f"--shm-size={shared}m",
-        *([f"--runtime={runtime}"] if runtime else []),
+        f"--runtime={runtime}",
         "--network=none",
         "--read-only", f"--tmpfs=/tmp:{tmpfs}", "--workdir=/tmp",
         "--user=65534:65534", "--cap-drop=ALL", "--security-opt=no-new-privileges",
@@ -187,7 +190,7 @@ def run(
     command: list[str],
     stdin: bytes = b"",
     limits: Limits | None = None,
-    runtime: str | None = None,
+    runtime: str = GVISOR,
 ) -> Result:
     """Run command in a new container. SandboxError means the sandbox itself failed."""
     limits = limits or Limits()
@@ -284,5 +287,5 @@ def run(
     elif not ended_normally:
         reason = "crash"
     else:
-        return Result(state["ExitCode"], stdout, stderr)
-    return Result(None, stdout[: limits.output_bytes], stderr, reason)
+        return Result(state["ExitCode"], stdout, stderr, runtime)
+    return Result(None, stdout[: limits.output_bytes], stderr, runtime, reason)

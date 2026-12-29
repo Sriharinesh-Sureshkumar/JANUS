@@ -10,7 +10,7 @@ Newest entry first. Labels: VERIFIED (run, output seen), UNVERIFIED, MOCKED, PLA
 
 **What was built**
 
-A place to run untrusted code: a separate Ubuntu 24.04 on D:, rootless Docker 29.10.2 inside it, and gVisor as an optional second wall. A small Python module runs one command in a new container and removes it afterwards.
+A place to run untrusted code: a separate Ubuntu 24.04 on D:, rootless Docker 29.10.2 inside it, and gVisor as a second wall, on by default (D-008). A small Python module runs one command in a new container and removes it afterwards.
 
 **Files added:** `src/janus_agents/sandbox.py`, `sandbox/setup.py`, `sandbox/provision.sh`, `sandbox/runsc_limited.py`, `sandbox/sweep.sh`, `tests/test_sandbox.py`, `tests/test_sandbox_walls.py`
 
@@ -21,8 +21,8 @@ A place to run untrusted code: a separate Ubuntu 24.04 on D:, rootless Docker 29
 | Check | Result |
 |---|---|
 | `uv run pytest` | 188 passed |
-| `uv run pytest -m sandbox`, plain Docker | 40 passed |
-| The same with gVisor | 40 passed |
+| `uv run pytest -m sandbox`, with gVisor | 41 passed |
+| The same with plain Docker | 41 passed |
 | `uv run ruff check .` | Clean |
 | Ten short Python programs | 4.9 s plain, 6.0 s with gVisor |
 | 3,000 small files made and deleted | 0.16 s plain, 0.72 s with gVisor |
@@ -56,6 +56,8 @@ The attacks cover network, Windows files and programs, administrator rights, env
 - gVisor with real projects and their packages.
 - Real kernel exploits were not tried.
 
+The user postponed all three until the whole pipeline works with real projects.
+
 **Minor calls**
 
 - Ubuntu 24.04, stored in `D:\WSL\janus-sandbox`. Existing files in `D:\WSL` were not touched.
@@ -63,7 +65,7 @@ The attacks cover network, Windows files and programs, administrator rights, env
 - Attack tests run only with `-m sandbox`, and fail if the sandbox is missing.
 - Default limits: 60 seconds, 1 GB of memory, 2 processors, 128 processes, 256 MB of scratch space, 1 MB of output.
 
-**Next step:** the user decides D-008. Then the pull request to `main` and the full build plan.
+**Next step:** the pull request to `main`, then the full build plan.
 
 ---
 

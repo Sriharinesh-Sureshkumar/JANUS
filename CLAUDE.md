@@ -49,7 +49,7 @@ Explain in plain words, write tests, build, run, get a review, update the logs, 
 
 - Windows and PowerShell. Keep caches and large data on D:. Set `$env:UV_CACHE_DIR='D:\caches\uv'` before running `uv`.
 - Checks: `uv run pytest`, `uv run ruff check .`
-- After any sandbox change, also run `uv run pytest -m sandbox`, then again with `$env:JANUS_SANDBOX_RUNTIME='runsc'` for gVisor.
+- After any sandbox change, also run `uv run pytest -m sandbox`, then again with `$env:JANUS_SANDBOX_RUNTIME='runc'` for plain Docker.
 - Only the WSL system `janus-sandbox` belongs to JANUS. Never change the others.
 - Secrets go in `.env`, which is never printed, logged or committed.
 - `_reference/` is read-only. Never run code from it, and never copy code from it without telling the user.

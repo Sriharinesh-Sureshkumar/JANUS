@@ -46,6 +46,7 @@ def test_docker_without_working_walls_is_refused(change):
 def test_every_wall_is_in_the_command():
     args = run_args("x", Limits(memory_mb=64, cpus=0.5, processes=9, disk_mb=8))
     assert {
+        "--runtime=runsc",
         "--network=none", "--read-only", "--cap-drop=ALL", "--user=65534:65534",
         "--security-opt=no-new-privileges", "--memory=64m", "--memory-swap=64m",
         "--cpus=0.5", "--pids-limit=9", "--pull=never", "--log-driver=none",

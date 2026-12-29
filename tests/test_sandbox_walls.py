@@ -19,8 +19,8 @@ from janus_agents import sandbox
 from janus_agents.sandbox import IMAGE, Limits, run
 
 pytestmark = pytest.mark.sandbox
-# Set JANUS_SANDBOX_RUNTIME=runsc to attack the gVisor version.
-RUNTIME = os.environ.get("JANUS_SANDBOX_RUNTIME") or None
+# Set JANUS_SANDBOX_RUNTIME=runc to attack plain Docker instead of gVisor.
+RUNTIME = os.environ.get("JANUS_SANDBOX_RUNTIME") or sandbox.GVISOR
 
 CONNECT = """
 import socket
@@ -71,8 +71,16 @@ def test_normal_code_runs():
 
 
 def test_the_intended_runtime_is_used():
-    kernel = lines(python("import platform; print(platform.release())"))[0]
-    assert ("gvisor" in kernel) == (RUNTIME == "runsc")
+    code = "import platform; print(platform.release())"
+    result = python(code)
+    assert ("gvisor" in lines(result)[0]) == (RUNTIME == sandbox.GVISOR)
+    assert result.runtime == RUNTIME
+
+
+def test_gvisor_is_used_when_nothing_is_said():
+    result = run(["python", "-c", "import platform; print(platform.release())"])
+    assert "gvisor" in lines(result)[0]
+    assert result.runtime == sandbox.GVISOR
 
 
 def test_gvisor_without_limits_is_refused():
