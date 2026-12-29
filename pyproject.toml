@@ -1,0 +1,15 @@
+[project]
+name = "janus-agents"
+version = "0.0.0"
+description = "Finds, proves, fixes and reviews bugs. Early setup, no features yet."
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

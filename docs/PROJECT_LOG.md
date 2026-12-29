@@ -1,0 +1,97 @@
+# Project log
+
+Newest entry first. Labels: VERIFIED (run, output seen), UNVERIFIED, MOCKED, PLANNED.
+
+---
+
+## T0.1: Git guard
+
+**Date:** 2026-12-29, 03:28 (UTC+05:30)
+
+**What was done**
+
+Claude Code can no longer run git or GitHub CLI commands in this project by ordinary means. There are two layers: deny rules, and a hook script that reads the full text of each command. The hook also blocks when it fails.
+
+**Files added**
+
+- `.claude/settings.json`, `.claude/hooks/git_guard.py`
+- `tests/test_git_guard.py`
+- `pyproject.toml`, `uv.lock`, `.gitignore`, `.gitattributes`
+- `docs/PROJECT_LOG.md`, `docs/DECISIONS.md`, `docs/STATUS.md`
+
+**Commands run and results**
+
+| Check | Result |
+|---|---|
+| `uv run --python 3.12 pytest tests/test_git_guard.py -q`, first version | 88 passed |
+| New tests against the first version, after review | 18 failed, 95 passed, as intended |
+| `uv run pytest -q`, after the first review | 113 passed |
+| `uv run pytest -q`, final version, after the second review | 131 passed |
+| Live, Bash: `git status`, `git -C ... commit`, full path to `git.exe`, `bash -c 'git status'` | 4 of 4 blocked |
+| Live, PowerShell: `git status`, `git -C ... commit`, full path to `git.exe`, `cmd /c git status` | 4 of 4 blocked |
+| Live, Bash, after the first review: git after a written `\n` | Blocked |
+| Live, both shells, final version: `git status` | 2 of 2 blocked |
+| Live, both shells: `echo ok` | Ran |
+| Live: a subagent running `git status` | Blocked |
+| Live: a subagent asking for its own worktree | Blocked |
+| Live: hook pointed at a program that does not exist, then `echo ok` in both shells | 2 of 2 blocked. Hook then restored |
+
+**Problems and how they were solved**
+
+- The planned fail-closed test was not valid. Python exits with 2 when a script is missing, and 2 already means block, so the test would have passed without `onFailure`. A missing program was used instead.
+- A separate review of the first version found gaps. See below.
+- The guard blocked one of Claude's own commands, which only contained the word git inside a script. Expected. The file editor was used instead.
+
+**Review findings** (separate subagent, given the requirements and not the reasoning)
+
+| # | Finding | Action |
+|---|---|---|
+| 1 | Git straight after a written `\n` or `\t` was allowed | Fixed, tested |
+| 2 | Commands that skills run while loading skip the normal hook | Fixed with a `PreSkillShellCommand` hook |
+| 3 | `-Encoding` and `-Environment` were wrongly blocked | Fixed, tested |
+| 4 | `ls D:\Git` and searches for the word git are blocked | Kept. A wrong block is cheaper than a missed one |
+| 5 | Tests did not use the real launch command from the settings | Fixed. Tests now read it from the settings and check every field |
+| 6 | Some guard branches had no test | Fixed, tests added |
+| 7 | `cmd /cgit status` was allowed | Fixed, tested. The form `git.exe.` with a trailing dot was left as unrealistic |
+| 8 | `gitk`, `scalar`, `lazygit` and `.ps1` wrappers were allowed | `gitk` fixed. The others were left, because they are separate tools or not standard forms |
+| 9 | Subagent worktrees run git internally | Fixed with a `WorktreeCreate` hook, tested live |
+| 10 | Monitor's WebSocket mode is always blocked | Kept. JANUS does not need it |
+| 11 | Gaps in `.gitignore` | Added key files, `.envrc` and SQLite side files. Anchored `/build/` and `/dist/`. `*.db` stays ignored everywhere |
+
+**Second review** (a different subagent, after the fixes above)
+
+| # | Finding | Action |
+|---|---|---|
+| 1 | PowerShell commands containing an unrelated `-e` were blocked | Fixed, tested. The switch must now be followed by encoded text or a variable |
+| 2 | Docker image tags such as `alpine/git:latest` were allowed | Fixed, tested |
+| 3 | The encoded check was slow: 27.5 seconds on 100 KB | Fixed. Tests check that 200 KB takes under 5 seconds, and the slowest took 0.15 |
+| 4 | Some small parts of the patterns had no test | Tests added for the likely ones: `/k`, `.cmd`, `/enc`. The rest still have none |
+| 5 | The guard depends on the Claude Code version | Recorded under known limits |
+| 6 | Paths such as `src\git\tests` are blocked | Kept, and explained in the code |
+| 7 | A chat message was quoted word for word in the decision log | Reworded, in case the repo is public |
+
+The fixes from this second review were tested but not reviewed a third time.
+
+**Known limits**
+
+- `onFailure` needs Claude Code 2.1.295 or later, and `PreSkillShellCommand` needs 2.1.332. The first reviewer saw 2.1.358 in the install path. An older version would weaken the guard without failing a test.
+- A script can still start git internally, and a command name assembled while running is not seen. The guard stops mistakes, not an attacker.
+- The guard also stops anyone starting a Claude Code worktree session in this project.
+
+**Unverified**
+
+- The `PreSkillShellCommand` hook has not been triggered live. Its settings are checked by a test, and the script is the same.
+- A hook timeout has not been triggered live.
+- The Monitor and terminal tools have not been tried live. They use the same script and the same `command` field.
+- The "ask first" rule for edits under `.claude/` is set, but Claude cannot see whether a prompt appeared.
+- `.gitignore` has not been tested with git, because Claude cannot run it.
+
+**Minor calls** (the user can overrule any of these)
+
+- Python 3.12, because it is the default on this machine and meets LangGraph's minimum of 3.11.
+- `uv` manages packages, with its cache on D: at `D:\caches\uv`.
+- All `gh` commands are blocked, not only those that change something.
+- Text files use LF line endings, so they match inside Linux containers.
+- D-003b from chat was renumbered as D-004, and later IDs moved up by one.
+
+**Next step:** T0.2, the repository skeleton, after the user confirms the push.
