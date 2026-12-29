@@ -1,6 +1,6 @@
 # Reference audit
 
-Date: 2026-12-29. Task: T0.4. **Waiting for the user's approval.**
+Date: 2026-12-29. Task: T0.4. **Approved by the user on 2026-12-29.**
 
 The code was read, never run. Stored tests were parsed as text to see whether they are valid Python. Nothing has been copied into JANUS.
 
@@ -108,5 +108,5 @@ Two of these matter most for the design:
 
 ## Needs the user
 
-1. Approve the table above: copy nothing, rewrite three ideas, drop the rest.
-2. The personal details in problem 18 are in the JANUS-Lite repository. Removing them is the user's choice, because Claude makes no changes there. Deleting them from the files does not remove them from the git history.
+- Approved: copy nothing, rewrite three ideas, drop the rest.
+- Still open: the personal details in problem 18 are in the JANUS-Lite repository. Removing them is the user's choice, because Claude makes no changes there. Deleting them from the files does not remove them from the git history.

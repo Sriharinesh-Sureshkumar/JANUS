@@ -25,7 +25,7 @@ Explain in plain words, write tests, build, run, get a review, update the logs, 
 
 - The review comes from a separate subagent with fresh context. Give it the requirements, not the reasoning. Report every finding and what was done about it.
 - Never weaken a test to make it pass.
-- The summary includes proof, what is unverified, and 2 or 3 interview questions with short answers.
+- The summary includes proof and what is unverified. Do not add interview questions unless the user asks.
 - Update `docs/PROJECT_LOG.md`, `docs/STATUS.md` and `docs/DECISIONS.md` in the same task as the change.
 
 ## Honesty

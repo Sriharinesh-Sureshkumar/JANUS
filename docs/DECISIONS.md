@@ -10,6 +10,7 @@ Entries are never deleted. A changed decision is marked superseded and linked to
 | D-004 | How to handle free limits | Never pay | Decided |
 | D-005 | What jobs JANUS needs | 13 jobs, 5 of them using a model | Decided |
 | D-006 | Which jobs become agents | | Open, due in the full build plan |
+| D-007 | Where untrusted code runs | | Open, due in T0.5 |
 
 In chat, D-004 was called D-003b, and D-005 and D-006 were both discussed as D-004.
 
@@ -139,3 +140,15 @@ Second round, on the job list:
 ## D-006: Which jobs become agents?
 
 **Open.** To be decided in the full build plan, after the reference audit. Proposed rule: a job becomes an agent only if it needs its own context, permissions or retry loop.
+
+## D-007: Where does untrusted code run?
+
+**Open.** Asked on 2026-12-29. Every option hides behind one small sandbox interface in JANUS, so it can be replaced later.
+
+- **A: Rootless Docker in its own WSL Ubuntu, stored on D:.** All needed limits are documented. Windows drives and Windows programs are switched off inside it. Most setup work.
+- **B: Docker Desktop.** Easiest to install, and free for education. Its requirements page does not list Windows 11 Home.
+- **C: `wslc`, the container tool built into WSL 3.0.5.** Nothing to install. Its `run` command has no read-only, process-count or no-new-privileges option.
+- **D: Podman.** Podman Desktop's docs cover all Windows 11 editions. Less common than Docker, and its rootless default on Windows is not confirmed.
+
+**Recommended:** A.
+**Would change it:** the setup test shows that rootless limits do not work in WSL. Then B.
