@@ -4,6 +4,59 @@ Newest entry first. Labels: VERIFIED (run, output seen), UNVERIFIED, MOCKED, PLA
 
 ---
 
+## T0.2: Repository skeleton
+
+**Date:** 2026-12-29, 09:36 (UTC+05:30)
+
+**What was done**
+
+The project is now an installable, empty Python package with lint checks, permanent rules for Claude, and the remaining project documents. No product features exist.
+
+**Files added:** `README.md`, `CLAUDE.md`, `.env.example`, `docs/ARCHITECTURE.md`, `docs/SCORES.md`, `src/janus_agents/__init__.py`, `tests/test_smoke.py`
+
+**Files changed:** `pyproject.toml`, `uv.lock`, `docs/STATUS.md`, `docs/PROJECT_LOG.md`
+
+**Commands run and results**
+
+| Check | Result |
+|---|---|
+| `uv sync` | Package built and installed |
+| `uv run pytest -q` | 133 passed |
+| `uv run ruff check .` | All checks passed |
+| Fake key put in a copy of `.env.example`, both as a setting and in a comment | Test failed as it should, and did not print the key |
+
+**Problems and how they were solved**
+
+- The first push of T0.1 failed because GitHub reported that the repository was not found. Nothing had been pushed, so the user deleted the local history and committed again. Both branches are now on GitHub, at `f28e56e` (`main`) and `54011d5` (`build`).
+- The user does not want a co-author line in commits. It came from the commit template in the build prompt. The rule is now in `CLAUDE.md`.
+
+**Review findings** (separate subagent)
+
+| # | Finding | Action |
+|---|---|---|
+| 1 | If a real key were put in `.env.example`, the failing test would print it | Fixed, and checked with a fake key |
+| 2 | The same test ignored keys in comments | Fixed, and checked with a fake key |
+| 3 | The planned flow had no path for a reviewer's objection | Recorded as an open question, because it is the user's decision |
+| 4 | The planned flow skipped the repo map for reported bugs, and left out some jobs | Diagram corrected, and the missing jobs named under it |
+| 5 | `CLAUDE.md` lacked two safety rules | Added: target code runs only in the sandbox, and no copying of reference code without telling the user |
+| 6 | Status and log were out of date | Updated |
+
+The fixes were tested but not reviewed again.
+
+**Unverified**
+
+- The Mermaid diagram in `docs/ARCHITECTURE.md` was read but not rendered.
+
+**Minor calls** (the user can overrule any of these)
+
+- `uv_build` builds the package, because `uv` is already in use.
+- `ruff` rule sets: E, F, I, B and UP.
+- `.env.example` lists only the OpenRouter and Groq keys. Others are added when something needs them.
+
+**Next step:** T0.3, the reference clones, which the user runs.
+
+---
+
 ## T0.1: Git guard
 
 **Date:** 2026-12-29, 03:28 (UTC+05:30)
