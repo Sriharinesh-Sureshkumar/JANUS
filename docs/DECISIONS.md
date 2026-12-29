@@ -10,7 +10,8 @@ Entries are never deleted. A changed decision is marked superseded and linked to
 | D-004 | How to handle free limits | Never pay | Decided |
 | D-005 | What jobs JANUS needs | 13 jobs, 5 of them using a model | Decided |
 | D-006 | Which jobs become agents | | Open, due in the full build plan |
-| D-007 | Where untrusted code runs | | Open, due in T0.5 |
+| D-007 | Where untrusted code runs | Rootless Docker in its own WSL Ubuntu, on D: | Decided |
+| D-008 | Is gVisor on by default | | Open, due in T0.5 |
 
 In chat, D-004 was called D-003b, and D-005 and D-006 were both discussed as D-004.
 
@@ -143,7 +144,9 @@ Second round, on the job list:
 
 ## D-007: Where does untrusted code run?
 
-**Open.** Asked on 2026-12-29. Every option hides behind one small sandbox interface in JANUS, so it can be replaced later.
+Date: 2026-12-29
+
+Every option hides behind one small sandbox interface in JANUS, so it can be replaced later.
 
 - **A: Rootless Docker in its own WSL Ubuntu, stored on D:.** All needed limits are documented. Windows drives and Windows programs are switched off inside it. Most setup work.
 - **B: Docker Desktop.** Easiest to install, and free for education. Its requirements page does not list Windows 11 Home.
@@ -151,4 +154,18 @@ Second round, on the job list:
 - **D: Podman.** Podman Desktop's docs cover all Windows 11 editions. Less common than Docker, and its rootless default on Windows is not confirmed.
 
 **Recommended:** A.
-**Would change it:** the setup test shows that rootless limits do not work in WSL. Then B.
+**User's choice:** A, then test adding gVisor.
+**User's reason:** wants the sandbox to be as strong as possible.
+**Would reopen it:** a Docker, gVisor or WSL update makes an attack test fail.
+**Known limit:** no container is a perfect wall. All WSL systems on the PC share one Linux kernel.
+
+## D-008: Is gVisor on by default?
+
+**Open.** Asked on 2026-12-29. gVisor stands between the code and the Linux kernel. All 40 attack tests pass with and without it.
+
+- **A: On by default, plain Docker when a project does not work with it.** Each run records which one was used, and a before and after pair must use the same one. Stronger wall. Slower with many small files. Its process limit is approximate, and it does not count threads.
+- **B: Off by default, on when asked.** Fewer surprises with packages, exact process limit. Hostile code can reach the shared kernel more directly.
+- **C: gVisor only.** Strongest and simplest rule. Projects that do not work with it cannot be tested at all.
+
+**Recommended:** A.
+**Would change it:** many real projects fail under gVisor in Phase 2. Then B.

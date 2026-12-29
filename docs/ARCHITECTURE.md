@@ -4,8 +4,29 @@ Updated 2026-12-29.
 
 ## What exists
 
-- `src/janus_agents`: an empty package
-- `.claude/`: the git guard, a development tool that is not part of the product
+- `src/janus_agents/sandbox.py`: runs one untrusted command in a throwaway container
+- `sandbox/`: creates the WSL system the containers run in
+
+### The sandbox
+
+```mermaid
+flowchart LR
+    J[JANUS on Windows] -- command and input --> D
+    subgraph W["janus-sandbox: a WSL system on D:, no Windows drives"]
+        D[Rootless Docker] --> B["Box: one command, no network, hard limits"]
+        S[Clean-up timer] -- removes overdue boxes --> B
+    end
+    B -- output, untrusted --> J
+```
+
+- A `Result` with an exit code means the command ran to its end. With no exit code, it was stopped for time, output, memory or a crash, and proves nothing.
+- A `SandboxError` means the sandbox failed, so nothing is known about the command.
+- The output is untrusted. A program can print a fake success and choose its own exit code.
+- PLANNED: copying a project into the box, and installing its packages. Files in `/tmp` cannot be started as programs, which packages with compiled parts may need.
+
+### Development tool
+
+- `.claude/`: the git guard. It is not part of the product
 
 ## PLANNED
 

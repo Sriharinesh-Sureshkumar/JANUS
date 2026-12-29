@@ -6,7 +6,7 @@ JANUS will be a multi-agent system that takes bug reports, proves each bug with 
 
 ## What exists today
 
-- An empty Python package, `janus_agents`
+- A sandbox that runs one untrusted command in a locked, throwaway container, with tests that attack it
 - A guard that stops Claude Code running git or GitHub CLI commands in this project, with tests
 - Project records: [status](docs/STATUS.md), [log](docs/PROJECT_LOG.md), [decisions](docs/DECISIONS.md), [architecture](docs/ARCHITECTURE.md) and [scores](docs/SCORES.md)
 
@@ -19,6 +19,17 @@ uv sync
 uv run pytest
 uv run ruff check .
 ```
+
+## Set up the sandbox
+
+You need Windows 11 with WSL 2. This creates a separate Ubuntu named `janus-sandbox` and installs Docker and gVisor inside it. Pass a folder to choose where it is stored. The default is `D:\WSL\janus-sandbox`.
+
+```powershell
+uv run python sandbox/setup.py
+uv run pytest -m sandbox
+```
+
+No container is a perfect wall. Do not put secrets in the sandbox.
 
 ## Roadmap
 

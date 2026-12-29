@@ -4,6 +4,69 @@ Newest entry first. Labels: VERIFIED (run, output seen), UNVERIFIED, MOCKED, PLA
 
 ---
 
+## T0.5, part 1: Sandbox
+
+**Date:** 2026-12-29 (UTC+05:30)
+
+**What was built**
+
+A place to run untrusted code: a separate Ubuntu 24.04 on D:, rootless Docker 29.10.2 inside it, and gVisor as an optional second wall. A small Python module runs one command in a new container and removes it afterwards.
+
+**Files added:** `src/janus_agents/sandbox.py`, `sandbox/setup.py`, `sandbox/provision.sh`, `sandbox/runsc_limited.py`, `sandbox/sweep.sh`, `tests/test_sandbox.py`, `tests/test_sandbox_walls.py`
+
+**Files changed:** `pyproject.toml`, `CLAUDE.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/STATUS.md`, `docs/PROJECT_LOG.md`
+
+**Checks**, all VERIFIED
+
+| Check | Result |
+|---|---|
+| `uv run pytest` | 188 passed |
+| `uv run pytest -m sandbox`, plain Docker | 40 passed |
+| The same with gVisor | 40 passed |
+| `uv run ruff check .` | Clean |
+| Ten short Python programs | 4.9 s plain, 6.0 s with gVisor |
+| 3,000 small files made and deleted | 0.16 s plain, 0.72 s with gVisor |
+
+The attacks cover network, Windows files and programs, administrator rights, environment variables, system files, scratch space, memory, processor, processes, endless programs, endless output, leftovers, and Docker or Linux stopping midway. Most have a control that shows the attack works without the wall.
+
+**Problems found while building**
+
+- gVisor could not set limits under rootless Docker and only ran without them. `runsc_limited.py` sets them from outside, and refuses to start a box without them.
+- A box that failed to start could be reported as the program's own result. Fixed with a start marker.
+- One test looked for the name of a leftover WSL handler. It now tries to start a real Windows program. The handler belongs to all WSL systems, so it was left in place.
+
+**Review findings** (separate subagent, two rounds, told to break it)
+
+- No way out of the box was found.
+- Round 1: 13 findings, 1 high. A lost connection to Docker was reported as the program's result, and the box kept running. Results now come from Docker's own record. Others: hostile code could freeze the clean-up timer, limits of 0 meant no limit, and three tests were weak.
+- Round 2: 7 new findings, 2 medium. A Linux stop was blamed on the program, and one stuck box could block all clean-up.
+- All were fixed, except four kept as known limits below. The round 2 fixes were tested but not reviewed again.
+
+**Known limits**
+
+- All WSL systems share one Linux kernel. A serious kernel flaw could let code out.
+- Under gVisor the process limit is approximate, threads are not counted, and passing the limit ends the whole box.
+- A program can forge the end marker. That only lets it choose its exit code, which it can do anyway.
+- A large clock jump could remove a running box early. That should give a `SandboxError`, not a result.
+- Package versions are not pinned. Run the attacks again after an update.
+
+**Unverified**
+
+- `setup.py` has not been run from nothing since its last changes. It was re-run on the existing system.
+- gVisor with real projects and their packages.
+- Real kernel exploits were not tried.
+
+**Minor calls**
+
+- Ubuntu 24.04, stored in `D:\WSL\janus-sandbox`. Existing files in `D:\WSL` were not touched.
+- The Python image is pinned by its fingerprint.
+- Attack tests run only with `-m sandbox`, and fail if the sandbox is missing.
+- Default limits: 60 seconds, 1 GB of memory, 2 processors, 128 processes, 256 MB of scratch space, 1 MB of output.
+
+**Next step:** the user decides D-008. Then the pull request to `main` and the full build plan.
+
+---
+
 ## T0.3 and T0.4: Reference clones and audit
 
 **Date:** 2026-12-29 (UTC+05:30)
