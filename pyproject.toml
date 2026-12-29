@@ -4,7 +4,9 @@ version = "0.0.0"
 description = "Finds, proves, fixes and reviews bugs. Early setup, no features yet."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "pydantic>=2.14.4",
+]
 
 [dependency-groups]
 dev = ["pytest", "ruff"]

@@ -4,6 +4,59 @@ Newest entry first. Labels: VERIFIED (run, output seen), UNVERIFIED, MOCKED, PLA
 
 ---
 
+## T1.1: Typed records and evidence store
+
+**Date:** 2026-12-29 (UTC+05:30)
+
+**What was built**
+
+Strict records for bugs, runs, tests, fixes, executions and verdicts, and one SQLite database that stores them. The database refuses `verified_fixed` unless the stored executions prove it. Nothing uses it yet. The gate (T1.3) will.
+
+**Files added:** `src/janus_agents/models.py`, `src/janus_agents/store.py`, `tests/test_store.py`
+
+**Files changed:** `pyproject.toml`, `uv.lock`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/STATUS.md`, `docs/PROJECT_LOG.md`
+
+**Checks**, all VERIFIED
+
+| Check | Result |
+|---|---|
+| `uv run pytest` | 381 passed, 193 of them for the store |
+| `uv run ruff check .` | Clean |
+| Each of the 16 proof rules removed in turn | A test failed every time |
+| 51 other safeguards weakened one at a time, in a copy | Noticed every time, one of them as a hang |
+| The reviewer's attacks from rounds 2 and 3, run again at the end | No false `verified_fixed`, except through the known limit on short fields |
+
+**Review findings** (separate subagent, three rounds, told to get a false `verified_fixed` into the store)
+
+- Round 1: 14 findings, 4 high. Evidence added after a verdict was ignored, one execution could count three times, a fix could replace its own test, and commands were not compared. Most of the store was rewritten.
+- Round 2: 10 of the 14 were fixed and 4 partly. 9 findings, 1 high: a fix that broke a whole test file was accepted if the tests that still ran passed. All were fixed except the short-field limit below.
+- Round 3: the round 2 fixes held. 4 findings, 2 medium. Three were fixed and one is kept as a limit below.
+- The round 3 fixes were tested, also with the reviewer's own attacks, but not reviewed again.
+
+**Known limits**
+
+- Someone who owns the file can alter it. The rules stop mistakes and hand-typed rows.
+- Raw output has a fingerprint. Short fields, such as the exit code and the result, do not, so damage there can go unnoticed.
+- The store believes what the gate says about each execution.
+- Some honest fixes are refused, to be safe: when the failing suite's exit code changes, when the suite gave no results on the original code, and when the fix adds the project's first tests.
+- A file name with `~` and a digit is refused, because it may be a Windows short name.
+
+**Unverified:** power loss, a full disk, and stopping the program in the middle of the final save.
+
+**Mistake made and fixed:** a badly named test parameter made the tests create a small database at `tests/test_bug.py`, in the repository. It held only test data. It and its two side files were deleted, and the cause was fixed.
+
+**Minor calls**
+
+- Pydantic 2.14.4 added, as approved in the plan.
+- "3 times" for failing and passing is one constant in `store.py`.
+- Any change to the tables or rules must raise the store's version number.
+
+**Also recorded:** D-006 and D-009 to D-012.
+
+**Next step:** T1.2, whole projects in the sandbox.
+
+---
+
 ## T0.5, part 1: Sandbox
 
 **Date:** 2026-12-29 (UTC+05:30)

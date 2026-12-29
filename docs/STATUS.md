@@ -2,22 +2,39 @@
 
 Read this first in every session. Updated 2026-12-29.
 
-**Phase:** 0, setup. The sandbox is the only product code so far.
+**Phase:** 1, the trusted core. Phase 0 is merged into `main`.
 
 | Task | State |
 |---|---|
-| T0.1 Git guard | Done, pushed to `build` |
-| T0.2 Repository skeleton | Done, pushed to `build` |
-| T0.3 Reference clones, run by the user | Done. REPO_ASTRA left out by the user |
-| T0.4 Reference audit | Approved by the user |
-| T0.5 Close the phase | Sandbox built and tested. Waiting for commit and push, then the pull request to `main` |
+| T1.1 Typed records and evidence store | Built, tested and reviewed three times. Waiting for commit and push |
+| T1.2 Whole projects in the sandbox | Next |
+| T1.3 Verification gate | Planned |
+| T1.4 Fake fixes the gate must refuse | Planned |
+| T1.5 Flow that survives a crash | Planned |
+| T1.6 Close the phase | Planned |
 
 **Blocked:** nothing.
 
-**Open decisions**
+**Working style:** solo build, no deadline.
 
-- D-006: which jobs become agents. Due in the full build plan.
-- What happens when the reviewer objects to a verified fix, and when an unproven bug is rejected rather than escalated. Due in the full build plan.
+**Rules the gate must follow (T1.3)**
+
+- Create each execution ID before the command runs.
+- Refuse fixes that touch tests or test settings. The store only protects the proving tests themselves.
+- Leave skipped tests out of the per-test results.
+- Never record sandbox trouble as a refused fix. A fix gets one verdict per run.
+- A test that showed the bug cannot be withdrawn during a run. If the test itself is wrong, escalate or start a new run.
+- End a run with a fixed reason text, so the step can be repeated after a crash.
+
+**Decisions still to come**
+
+| Before | Decision |
+|---|---|
+| Phase 3 | Benchmark sources and licences, metrics and weights |
+| Phase 4 | Which scanners |
+| Phases 6 and 8 | How to connect to GitHub, Slack and email |
+| Phase 9 | Dashboard design |
+| Phase 10 | Free deployment |
 
 **Postponed by the user until the whole pipeline works with real projects**
 
@@ -25,10 +42,6 @@ Read this first in every session. Updated 2026-12-29.
 - Run `sandbox/setup.py` from nothing.
 - Look again at the risk of Linux kernel flaws.
 
-**Questions waiting for the user**
+**Question waiting for the user**
 
-| Question | Needed before |
-|---|---|
-| Solo or teammate | Full build plan |
-| Weekly hours and deadline | Full build plan |
-| Which OpenRouter, Groq or NVIDIA accounts exist (never paste keys) | Phase 2 |
+- Which OpenRouter, Groq or NVIDIA accounts exist? Needed before Phase 2. Never paste keys.

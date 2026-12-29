@@ -6,6 +6,8 @@ Updated 2026-12-29.
 
 - `src/janus_agents/sandbox.py`: runs one untrusted command in a throwaway container
 - `sandbox/`: creates the WSL system the containers run in
+- `src/janus_agents/models.py`: strict records. Unknown fields and wrong types are refused
+- `src/janus_agents/store.py`: the evidence store
 
 ### The sandbox
 
@@ -25,40 +27,62 @@ flowchart LR
 - The output is untrusted. A program can print a fake success and choose its own exit code.
 - PLANNED: copying a project into the box, and installing its packages. Files in `/tmp` cannot be started as programs, which packages with compiled parts may need.
 
+### The evidence store
+
+One SQLite file that is only ever added to. The database itself enforces the rules, so a mistake in JANUS cannot record a false success.
+
+```mermaid
+flowchart LR
+    B[Bug] --> R[Run]
+    R --> P["Tests and fixes that were proposed"]
+    P --> E["Executions: raw output and result"]
+    E --> V["Verdict on one fix"]
+    V --> O["Outcome: verified fixed, unproven or escalated"]
+```
+
+A run can end as `verified_fixed` only if the stored executions show all of this:
+
+- Each proving test failed 3 times on the original code, for the expected reason, and passed 3 times on this exact fix.
+- No proving test was left out, and the fix does not change one. A test that only sometimes showed the bug must also pass 3 times.
+- Each of the project's own tests that ran before also ran after, with no new failures. A suite that fails must fail with the same exit code as before. If the project has no tests, that is recorded.
+- The commands, the image and the sandbox type stayed the same.
+
+This is checked when the verdict is saved, and again when the run ends.
+
+- A run without an outcome is incomplete.
+- Raw output is stored as bytes with a fingerprint, so damage is noticed.
+- **Limit:** these rules stop mistakes and hand-typed rows. Someone who owns the file can still alter it.
+- **Limit:** the store trusts what the gate says about each execution, such as whether a test failed for the expected reason.
+- **Limit:** raw output has a fingerprint, but short fields such as the exit code do not.
+
 ### Development tool
 
 - `.claude/`: the git guard. It is not part of the product
 
 ## PLANNED
 
-Nothing below is built. It records decisions D-002 to D-005 and may change in the full build plan.
+Nothing below is built. It follows decisions D-002 to D-012 and the approved build plan.
 
 ```mermaid
 flowchart TD
-    A[Receive a report] --> B[Clean it up: model]
-    B --> M[Map the repo, find its test command]
-    N[Start a scan, no report needed] --> M
-    M -- reported bug --> T[Write a failing test: model]
-    M -- scan --> S[Scan for possible bugs]
-    S --> R[Rank candidates: model]
-    R --> T
-    T --> C{Fails for the right reason?}
-    C -- no, retry --> T
-    C -- yes --> F[Write a fix: model]
-    F --> G{Verification gate}
-    G -- rejected, retry --> F
-    G -- verified --> V[Independent review: model]
-    V --> H{User approves?}
-    H -- yes --> P[Open the pull request]
-    C -- out of tries --> E[Reject or escalate, with evidence]
-    G -- out of tries --> E
-    H -- no --> E
+    A[Report or scan] --> Q{Exact simple error?}
+    Q -- yes --> R1[Short report: place and correction]
+    Q -- no --> P[PULSE: up to 4 different failing tests]
+    P --> C{At least one fails for the right reason?}
+    C -- no, 3 rounds used --> U[Unproven: full report to the user]
+    C -- yes --> T[THRUST: up to 3 different fixes, most trusted first]
+    T --> G{Gate: try them in order}
+    G -- all fail --> X[Reviewer: short context on why]
+    X -- up to 2 more rounds --> T
+    X -- rounds used up --> U2[Escalate: full report to the user]
+    G -- one passes --> V[Reviewer: try to break it]
+    V -- proven with a failing test, once --> T
+    V -- only a doubt, or nothing --> H{User approves?}
+    H -- yes --> N[NOVA: open the pull request]
+    H -- no --> E[Closed, with the reason]
 ```
 
-- Steps marked "model" use an LLM. All other steps are plain code, except the user's approval.
-- The gate is plain code and the only part that can set `verified_fixed`.
-- LangGraph moves work between steps and saves progress in SQLite. Retry limits are set by our own code.
-- The evidence store holds raw results. Every record links to one bug ID and one run ID.
-- Not drawn: reviewing pull requests written by humans, and scoring. Both are planned.
-- Still open: what happens when the reviewer objects to a verified fix, and when an unproven bug is rejected rather than escalated. Both are due in the full build plan.
-- Which steps become agents is still open. See D-006 in [DECISIONS.md](DECISIONS.md).
+- PULSE, THRUST and the Reviewer are agents. Intake and RADAR's ranking are model calls. ORBIT, NOVA and the gate are plain code.
+- The gate is the only part that may decide a fix is verified.
+- LangGraph moves work between steps and saves progress in SQLite. Our own code sets the limits.
+- Not drawn: Intake, mapping the project, reviewing pull requests written by people, and scoring.
