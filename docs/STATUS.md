@@ -7,10 +7,10 @@ Read this first in every session. Updated 2026-12-29.
 | Task | State |
 |---|---|
 | T0.1 Git guard | Done, pushed to `build` |
-| T0.2 Repository skeleton | Built and tested. Waiting for the user to commit and push |
-| T0.3 Reference clones, run by the user | Next |
-| T0.4 Reference audit | Not started |
-| T0.5 Close the phase | Not started |
+| T0.2 Repository skeleton | Done, pushed to `build` |
+| T0.3 Reference clones, run by the user | Done. REPO_ASTRA left out by the user |
+| T0.4 Reference audit | Written and checked. Waiting for the user's approval, commit and push |
+| T0.5 Close the phase | Next |
 
 **Blocked:** nothing.
 
@@ -24,8 +24,8 @@ Read this first in every session. Updated 2026-12-29.
 
 | Question | Needed before |
 |---|---|
-| Will the user run the reference clones? | T0.3 |
-| Solo or teammate, and does the ASTRA owner agree to code reuse? | T0.4 |
+| Approval of the reference audit | T0.5 |
+| Solo or teammate | Full build plan |
 | May a container runtime be installed? | T0.5 |
 | Weekly hours and deadline | Full build plan |
 | Which OpenRouter, Groq or NVIDIA accounts exist (never paste keys) | Phase 2 |

@@ -4,6 +4,49 @@ Newest entry first. Labels: VERIFIED (run, output seen), UNVERIFIED, MOCKED, PLA
 
 ---
 
+## T0.3 and T0.4: Reference clones and audit
+
+**Date:** 2026-12-29 (UTC+05:30)
+
+**What was done**
+
+The user cloned JANUS-Lite and both branches of the demo repository. The user left out REPO_ASTRA, saying it holds nothing useful, so it was not cloned or checked. Claude audited the rest by reading it. No reference code was run or copied.
+
+**Files added:** `docs/REFERENCE_AUDIT.md`
+
+**Files changed:** `docs/STATUS.md`, `docs/PROJECT_LOG.md`
+
+**Results**
+
+| Check | Result |
+|---|---|
+| Known failures confirmed in the code | 11 of 11, with caveats on numbers 2, 3, 5 and 8 |
+| Further problems found | 12: 7 by the audit, 5 by the reviewer |
+| Stored tests that are valid Python | 2 of 3. The invalid one belongs to a row marked fixed |
+| Old search logic on `tools_data.py` | 19 of 70 lines lost, including 9 of 9 `def` lines |
+| Demo branches compared file by file | 1 file differs, in 1 line |
+| Search for common API key formats in the clones | None found |
+
+**Review findings** (separate subagent, told to check every reference and count)
+
+- All file and line references and all counts were correct.
+- Ten statements were too strong, incomplete or unlabelled. All were corrected. Examples: the cause of failure 2 was stated as fact, and the pull request had not been inspected.
+- Five problems had been missed. All were added, as numbers 19 to 23. The most serious is that a reporter could forge a triage result.
+
+The corrections were not reviewed again.
+
+**Unverified**
+
+- `git status --short` after cloning was not reported, so it is not confirmed that git ignores `_reference/`.
+- Pull request 1 on the demo repository was not inspected.
+- Problems 19, 20 and 21 were found by reading and were not tried.
+
+**Minor calls:** T0.3 and T0.4 share one entry, because T0.3 changed no project files.
+
+**Next step:** T0.5, closing Phase 0, after the user approves the audit.
+
+---
+
 ## T0.2: Repository skeleton
 
 **Date:** 2026-12-29, 09:36 (UTC+05:30)
