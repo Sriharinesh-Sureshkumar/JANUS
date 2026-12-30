@@ -5,18 +5,23 @@ the attack works without the wall, so a pass cannot come from a broken attack.
 """
 
 import base64
+import dataclasses
+import hashlib
+import io
 import json
 import os
 import subprocess
 import sys
+import tarfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 
 from janus_agents import sandbox
-from janus_agents.sandbox import IMAGE, Limits, run
+from janus_agents.sandbox import IMAGE, Limits, install_packages, run
 
 pytestmark = pytest.mark.sandbox
 # Set JANUS_SANDBOX_RUNTIME=runc to attack plain Docker instead of gVisor.
@@ -469,3 +474,241 @@ def test_arguments_arrive_unchanged():
     code = "import json, sys; print(json.dumps(sys.argv[1:]))"
     result = run(["python", "-c", code, *args], runtime=RUNTIME)
     assert json.loads(result.stdout) == args
+
+
+# Whole projects
+
+
+def project(command: list[str], files: dict[str, bytes], **options) -> sandbox.Result:
+    return run(command, files=files, runtime=RUNTIME, **options)
+
+
+def test_project_files_arrive_exactly():
+    files = {
+        "main.py": b"import pkg.mod; print(pkg.mod.X)\r\n",
+        "pkg/__init__.py": b"",
+        "pkg/mod.py": b"X = 5",
+        "data/all.bin": bytes(range(256)) * 5000,
+        "\u0928\u092e/\u00fc \" ' $(id) -x\n.txt": b"odd",
+        "deep/" * 40 + "x" * 200: b"long",
+        "-rf": b"option",
+    }
+    code = """
+import hashlib, json, os
+found = {}
+for folder, _, names in os.walk("."):
+    for name in names:
+        path = os.path.join(folder, name)
+        found[path[2:]] = hashlib.sha256(open(path, "rb").read()).hexdigest()
+print(json.dumps([os.getcwd(), os.listdir("/tmp"), found]))
+"""
+    where, others, found = json.loads(
+        lines(project(["python", "-I", "-c", code], files))[0]
+    )
+    assert (where, others) == ("/tmp/project", ["project"])
+    assert found == {n: hashlib.sha256(d).hexdigest() for n, d in files.items()}
+    assert lines(project(["python", "main.py"], files)) == ["5"]
+
+
+def test_a_project_can_write_but_nothing_stays():
+    code = "import os; print(sorted(os.listdir())); open('new', 'w').write('x')"
+    for _ in range(2):
+        assert lines(project(["python", "-c", code], {"a": b""})) == ["['a']"]
+
+
+def test_a_command_with_files_gets_no_input():
+    code = "import sys; print(repr(sys.stdin.read()))"
+    assert lines(project(["python", "-c", code], {"a": b""})) == ["''"]
+
+
+def test_a_project_that_does_not_fit_is_not_a_result():
+    with pytest.raises(sandbox.SandboxError, match="never started"):
+        project(["echo", "ran"], {"big": bytes(20_000_000)}, limits=Limits(disk_mb=16))
+
+
+def test_a_project_that_arrives_in_part_is_not_a_result(monkeypatch):
+    real = sandbox._pack
+
+    def cut(files, last):  # exactly after the first file, which tar itself accepts
+        return real(files, last)[:1024]
+
+    monkeypatch.setattr(sandbox, "_pack", cut)
+    with pytest.raises(sandbox.SandboxError, match="never started"):
+        project(["echo", "ran"], {"a": b"1", "b": b"2"})
+
+
+@pytest.fixture(scope="module", autouse=True)
+def own_images():
+    """Install again in every test run. A saved image would hide a broken install."""
+
+    def remove():
+        found = sandbox._docker("images", "--quiet", "janus-test").stdout.decode()
+        for image in set(found.split()):
+            assert sandbox._docker("rmi", "--force", image).returncode == 0
+
+    sandbox.wait_until_ready()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sandbox, "REPOSITORY", "janus-test")
+        remove()
+        yield
+        remove()
+
+
+@pytest.fixture(scope="module")
+def packages():
+    return install_packages(["pytest", "numpy<3", "portalocker"], runtime=RUNTIME)
+
+
+def test_packages_work_without_a_network(packages):
+    files = {
+        "calc.py": b"import numpy\ndef total(x): return int(numpy.sum(x))\n",
+        "tests/test_calc.py": b"""
+import socket, subprocess
+import pytest
+from calc import total
+
+def test_good(): assert total([1, 2]) == 3
+def test_bad(): assert total([1, 2]) == 4
+def test_no_network():
+    with pytest.raises(OSError): socket.create_connection(("1.1.1.1", 443), 5)
+def test_program(): assert subprocess.run(["pytest", "--version"]).returncode == 0
+""",
+    }
+    result = project(["python", "-m", "pytest", "-q"], files, image=packages.image)
+    assert result.exit_code == 1
+    assert b"1 failed, 3 passed" in result.stdout, result
+    assert result.image == packages.image
+    names = [version.split("-")[0].lower() for version in packages.versions]
+    needed = {"iniconfig", "packaging", "pluggy", "pygments"}
+    assert set(names) == {"pytest", "numpy", "portalocker"} | needed
+
+
+def test_installed_packages_cannot_be_changed(packages):
+    code = "import numpy; open(numpy.__file__, 'a')"
+    result = run(["python", "-c", code], image=packages.image, runtime=RUNTIME)
+    assert result.exit_code == 1
+    assert b"Permission denied" in result.stderr
+
+
+def test_the_same_list_gives_the_same_image(packages, monkeypatch):
+    def refuse(*_, **__):
+        raise AssertionError("installed again")
+
+    monkeypatch.setattr(sandbox, "_run", refuse)
+    again = install_packages(["portalocker", "numpy<3", "pytest", "pytest"])
+    assert again == packages
+
+
+def test_the_plain_image_has_no_packages(packages):
+    result = run(["python", "-c", "import numpy"], runtime=RUNTIME)
+    assert b"ModuleNotFoundError" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "wanted",
+    [
+        "janus-no-such-package-4711",
+        "docopt",  # only offers code that must be built
+        "pytest==0.0.1",
+    ],
+)
+def test_packages_that_cannot_be_installed_are_reported(wanted):
+    with pytest.raises(sandbox.PackagesError, match="No matching distribution"):
+        install_packages([wanted], runtime=RUNTIME)
+    assert containers() == b""
+
+
+@pytest.mark.parametrize(
+    ("wanted", "installed"),
+    [
+        (["tomli; python_version < '3.11'"], []),
+        (["pip", "six"], ["pip", "six"]),
+        (["setuptools"], ["setuptools"]),
+    ],
+)
+def test_the_list_of_installed_packages_is_right(wanted, installed):
+    made = install_packages(wanted, runtime=RUNTIME)
+    assert [version.split("-")[0] for version in made.versions] == installed
+    result = run(["python", "-c", "print(1)"], image=made.image, runtime=RUNTIME)
+    assert lines(result) == ["1"]
+
+
+def test_two_installs_of_one_list_share_an_image():
+    with ThreadPoolExecutor(3) as pool:
+        made = list(pool.map(lambda _: install_packages(["six", "toml"]), range(3)))
+    assert len(set(made)) == 1
+    assert containers() == b""
+
+
+def test_an_install_that_is_cut_off_is_not_saved(monkeypatch):
+    real = sandbox._run
+
+    def cut(*args, **options):
+        result = real(*args, **options)
+        end = len(result.stdout) // 1024 * 512
+        return dataclasses.replace(result, stdout=result.stdout[:end])
+
+    monkeypatch.setattr(sandbox, "_run", cut)
+    with pytest.raises(sandbox.SandboxError, match="completely|unreadable"):
+        install_packages(["colorama"], runtime=RUNTIME)
+    monkeypatch.setattr(sandbox, "_run", real)
+    assert len(install_packages(["colorama"], runtime=RUNTIME).versions) == 1
+
+
+def test_files_that_did_not_all_reach_the_image_are_not_saved():
+    empty = io.BytesIO()
+    tarfile.open(fileobj=empty, mode="w").close()
+    with pytest.raises(sandbox.SandboxError, match="refused"):
+        sandbox._save_image(empty.getvalue(), (), "janus-test:cut", "last")
+    assert sandbox._find_packages("janus-test:cut") is None
+
+
+def test_a_package_list_cannot_pretend_that_the_index_failed():
+    odd = "janus-no-such-package; sys_platform != 'Retrying (Retry('"
+    with pytest.raises(sandbox.PackagesError, match="No matching distribution"):
+        install_packages([odd], runtime=RUNTIME)
+
+
+@pytest.mark.parametrize(
+    "index",
+    [
+        "https://127.0.0.1:9/simple",  # nothing answers
+        "https://pypi.org/janus-no-such-page",  # answers with an error
+    ],
+)
+def test_an_index_problem_is_not_blamed_on_the_packages(monkeypatch, index):
+    monkeypatch.setattr(sandbox, "INDEX", index)
+    with pytest.raises(sandbox.SandboxError, match="could not be reached"):
+        install_packages(["six"], runtime=RUNTIME)
+
+
+def test_a_package_list_never_reaches_a_shell():
+    with pytest.raises(sandbox.PackagesError, match="InvalidMarker"):
+        install_packages(["x; echo hi > 'new'"], runtime=RUNTIME)
+
+
+def test_a_stopped_install_is_reported():
+    with pytest.raises(sandbox.PackagesError, match="time"):
+        install_packages(["pandas"], Limits(seconds=1), RUNTIME)
+    assert containers() == b""
+
+
+def test_packages_cannot_replace_the_programs_that_guard_a_run():
+    # As if a package brought its own env, tar, rm and sh.
+    fake = b"#!/bin/sh\necho HIJACKED\n"
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode="w") as archive:
+        for name in ("env", "tar", "rm", "mkdir", "sh"):
+            entry = tarfile.TarInfo(f"bin/{name}")
+            entry.size, entry.mode = len(fake), 0o755
+            archive.addfile(entry, io.BytesIO(fake))
+    sandbox.wait_until_ready()
+    made = sandbox._save_image(packed.getvalue(), (), "janus-test:fake", "bin/sh")
+    try:
+        result = project(["/bin/echo", "real"], {"a": b""}, image=made.image)
+        assert (result.exit_code, result.stdout) == (0, b"real\n")
+        # Control: the replacements are there and would be found first.
+        result = run(["tar"], image=made.image, runtime=RUNTIME)
+        assert result.stdout == b"HIJACKED\n"
+    finally:
+        assert sandbox._docker("rmi", made.image).returncode == 0

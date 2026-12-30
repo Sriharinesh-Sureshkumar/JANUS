@@ -1,10 +1,11 @@
 # Architecture
 
-Updated 2026-12-29.
+Updated 2026-12-30.
 
 ## What exists
 
-- `src/janus_agents/sandbox.py`: runs one untrusted command in a throwaway container
+- `src/janus_agents/sandbox.py`: runs one untrusted command in a throwaway container, with a project's files and packages if needed
+- `src/janus_agents/project.py`: reads an untrusted project from disk
 - `sandbox/`: creates the WSL system the containers run in
 - `src/janus_agents/models.py`: strict records. Unknown fields and wrong types are refused
 - `src/janus_agents/store.py`: the evidence store
@@ -25,7 +26,25 @@ flowchart LR
 - A `SandboxError` means the sandbox failed, so nothing is known about the command.
 - gVisor is on by default. Plain Docker is the backup, and every `Result` records which one was used.
 - The output is untrusted. A program can print a fake success and choose its own exit code.
-- PLANNED: copying a project into the box, and installing its packages. Files in `/tmp` cannot be started as programs, which packages with compiled parts may need.
+
+### Running a whole project
+
+```mermaid
+flowchart LR
+    F[Project folder on Windows] -- "files, no links or secrets" --> J[JANUS]
+    L["Package list, checked"] --> I["Install box: network, no project code"]
+    I --> M["Image with the packages, named by its fingerprint"]
+    J -- "files through standard input" --> B["Test box: no network"]
+    M --> B
+```
+
+- **Two boxes.** The install box has network access but never sees the project. The test box sees the project but has no network.
+- **The package list is untrusted.** Only names, versions and simple conditions are accepted, always from PyPI.
+- **Only ready-built packages.** Building one would run its code with network access. A project that needs such a package cannot be tested yet.
+- **The same list gives the same image**, even after newer versions come out.
+- Whatever is left out of the project is listed: links, virtual environments, empty folders and files that usually hold secrets. Secrets are found mostly by name, so one under an unusual name is not noticed.
+- A copy or an install that arrives only in part is an error, never a result.
+- Files in `/tmp` cannot be started as programs. Packages are not affected, because they are part of the image. Python files run as usual.
 
 ### The evidence store
 

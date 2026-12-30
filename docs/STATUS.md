@@ -1,14 +1,14 @@
 # Status
 
-Read this first in every session. Updated 2026-12-29.
+Read this first in every session. Updated 2026-12-30.
 
 **Phase:** 1, the trusted core. Phase 0 is merged into `main`.
 
 | Task | State |
 |---|---|
-| T1.1 Typed records and evidence store | Built, tested and reviewed three times. Waiting for commit and push |
-| T1.2 Whole projects in the sandbox | Next |
-| T1.3 Verification gate | Planned |
+| T1.1 Typed records and evidence store | Done, pushed to `build` |
+| T1.2 Whole projects in the sandbox | Built, tested and reviewed. Waiting for commit and push |
+| T1.3 Verification gate | Next |
 | T1.4 Fake fixes the gate must refuse | Planned |
 | T1.5 Flow that survives a crash | Planned |
 | T1.6 Close the phase | Planned |
@@ -19,6 +19,7 @@ Read this first in every session. Updated 2026-12-29.
 
 **Rules the gate must follow (T1.3)**
 
+- Use the same image from `install_packages` before and after the fix, and store its fingerprint.
 - Create each execution ID before the command runs.
 - Refuse fixes that touch tests or test settings. The store only protects the proving tests themselves.
 - Leave skipped tests out of the per-test results.

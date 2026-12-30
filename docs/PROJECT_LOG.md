@@ -4,6 +4,65 @@ Newest entry first. Labels: VERIFIED (run, output seen), UNVERIFIED, MOCKED, PLA
 
 ---
 
+## T1.2: Whole projects in the sandbox
+
+**Date:** 2026-12-30 (UTC+05:30)
+
+**What was built**
+
+JANUS can read a project from disk, copy it into a locked box and run a command there with the project's packages. Packages are installed beforehand in a separate box, which has a network but never sees the project.
+
+**Files added:** `src/janus_agents/project.py`, `tests/test_project.py`
+
+**Files changed:** `src/janus_agents/sandbox.py`, `tests/test_sandbox.py`, `tests/test_sandbox_walls.py`, `README.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`, `docs/PROJECT_LOG.md`
+
+**Checks**, all VERIFIED
+
+| Check | Result |
+|---|---|
+| `uv run pytest` | 472 passed |
+| `uv run pytest -m sandbox`, with gVisor | 65 passed |
+| The same with plain Docker | 65 passed |
+| `uv run ruff check .` | Clean |
+| Installing pytest, numpy and portalocker | About 12 s, plus about 5 s to save |
+| 19 safeguards weakened one at a time, before the second round of fixes | 18 noticed. The other is a second safety for something already prevented |
+| The demo project, read but not run | 20 files. `.git/` and `venv/` left out |
+
+**Problems found while building**
+
+- A package could have replaced `mkdir`, which prepares the box. All helper programs are now called by their full path.
+
+**Review findings** (separate subagent, two rounds, told to break it)
+
+- No way out of the box and no false result was found in either round.
+- Round 1: 13 findings, 2 high. An install that was cut off could be saved and used from then on, and only `.env` files counted as secrets. The package tests also used a saved image, so they could not notice a broken install.
+- Round 2: 5 findings, 3 medium. The new list of secrets left out normal files, such as test certificates, and still missed some secrets. A killed JANUS could block an install for up to 27 minutes. Index problems could be blamed on the packages, or the other way round.
+- All were fixed, except the limits below. The round 2 fixes were tested but not reviewed again.
+
+**Known limits**
+
+- Packages without a ready-built version are refused, because building them would run their code with a network. This rules out some projects.
+- Secrets are found by name, or by a private key inside a `.pem` file. A secret under an unusual name is copied in, and so are most of those in test folders.
+- Files that look like secrets are left out even if the project needs them. They are always listed.
+- A project may have up to 20,000 files and 64 MB.
+- The install box can reach the local network as well as the internet. Only pip runs in it.
+- A file swapped for a link in the moment between check and reading would be followed.
+- A large install can use a few gigabytes of memory. Saved images stay until someone removes them.
+
+**Unverified**
+
+- A real project with its packages. The user postponed this until the pipeline works.
+- A hostile package on PyPI, real OneDrive files, and Docker restarting while an image is saved.
+
+**Minor calls**
+
+- The install lock is an empty SQLite file in the Windows temporary folder, because it works on every system and is freed when JANUS ends.
+- Install limits: 10 minutes, 4 GB of memory, 1 GB of packages.
+
+**Next step:** T1.3, the verification gate.
+
+---
+
 ## T1.1: Typed records and evidence store
 
 **Date:** 2026-12-29 (UTC+05:30)
