@@ -176,9 +176,7 @@ def test_settings_run_the_guard_on_every_route():
                 "hooks": [GUARD_HOOK],
             }
         ],
-        "PreSkillShellCommand": [
-            {"matcher": "Bash|PowerShell", "hooks": [GUARD_HOOK]}
-        ],
+        "PreSkillShellCommand": [{"matcher": "Bash|PowerShell", "hooks": [GUARD_HOOK]}],
         "WorktreeCreate": [{"hooks": [GUARD_HOOK]}],
     }
 
