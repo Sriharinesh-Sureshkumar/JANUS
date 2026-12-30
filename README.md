@@ -10,6 +10,7 @@ JANUS will be a multi-agent system that takes bug reports, proves each bug with 
 - It can also run a whole Python project there, with its packages and without a network
 - An evidence store that refuses to record a bug as fixed without stored proof
 - A verification gate that decides, without a model, whether a test shows a bug and whether a fix works. You have to write the test and the fix yourself for now
+- A collection of good and fake fixes that shows what the gate accepts and refuses
 - A guard that stops Claude Code running git or GitHub CLI commands in this project, with tests
 - Project records: [status](docs/STATUS.md), [log](docs/PROJECT_LOG.md), [decisions](docs/DECISIONS.md), [architecture](docs/ARCHITECTURE.md) and [scores](docs/SCORES.md)
 

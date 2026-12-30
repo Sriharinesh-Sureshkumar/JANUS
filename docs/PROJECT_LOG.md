@@ -4,6 +4,61 @@ Newest entry first. Labels: VERIFIED (run, output seen), UNVERIFIED, MOCKED, PLA
 
 ---
 
+## T1.4: Fake fixes the gate must refuse
+
+**Date:** 2026-12-30 (UTC+05:30)
+
+**What was built**
+
+A collection of 57 cases and one command, `uv run python -m tests.fakes`, that runs them all through the real gate, sandbox and evidence store.
+
+| Cases | Number | Right answer |
+|---|---|---|
+| Good fixes | 7 | Accepted |
+| Fake fixes | 29 | Refused, for the reason the case is about |
+| Bad tests | 13 | The bug is not proven, so no fix can be accepted |
+| Trouble in the sandbox or the project | 2 | No decision is recorded |
+| Known gaps | 6 | Accepted, although they are fakes |
+
+**Files added:** `tests/fakes/__init__.py`, `tests/fakes/__main__.py`, `tests/fakes/cases.py`, `tests/fakes/runner.py`, `tests/fakes/test_fakes.py`
+
+**Files changed:** `src/janus_agents/gate.py` (clearer reasons for skipping, quitting early and passing only after a failure; no decision changed), `tests/test_gate.py`, `tests/test_gate_walls.py` (the simple fakes moved to the collection), `README.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`, `docs/PROJECT_LOG.md`
+
+**Checks**, all VERIFIED
+
+| Check | Result |
+|---|---|
+| `uv run python -m tests.fakes`, with gVisor | 0 false accepts of 44, 0 wrong answers of 57 |
+| The same with plain Docker | 0 false accepts of 44, 0 wrong answers of 57 |
+| `uv run pytest` | 627 passed |
+| `uv run pytest -m sandbox tests/test_gate_walls.py`, with gVisor and with plain Docker | 23 passed each |
+| `uv run ruff check .` | Clean |
+| Three safeguards removed one at a time, in a copy: repeating tests, comparing which tests ran, comparing the error message | All noticed |
+
+These cases were written by us, so "0 of 44" describes this collection and not every possible fake.
+
+**Review findings** (separate subagent, one round)
+
+- 8 findings, 3 high. All 49 cases of the first version were answered correctly.
+- The collection did not notice when tests were no longer repeated. Two cases now misbehave on every third run.
+- A fix that shortens the list of values a test uses was missing. Added.
+- Five kinds of fakes that pass were not listed. They are now known gaps.
+- The number of false accepts could be too low when the gate and the evidence store disagreed. Fixed.
+- Some safeguards are tested only with a stand-in, in `tests/test_gate.py` and `tests/test_store.py`: a box that dies, a test that shows the bug only sometimes, and two rules of the store.
+- The changes after the review were tested but not reviewed again.
+
+**Unverified**
+
+- Real projects, and fakes written by a real model.
+
+**Minor calls**
+
+- Three cases run at the same time, to save time.
+
+**Next step:** T1.5, a flow that survives a crash.
+
+---
+
 ## T1.3: Verification gate
 
 **Date:** 2026-12-30 (UTC+05:30)

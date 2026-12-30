@@ -8,9 +8,9 @@ Read this first in every session. Updated 2026-12-30.
 |---|---|
 | T1.1 Typed records and evidence store | Done, pushed to `build` |
 | T1.2 Whole projects in the sandbox | Done, pushed to `build` |
-| T1.3 Verification gate | Built, tested and reviewed. Waiting for commit and push |
-| T1.4 Fake fixes the gate must refuse | Next |
-| T1.5 Flow that survives a crash | Planned |
+| T1.3 Verification gate | Done, pushed to `build` |
+| T1.4 Fake fixes the gate must refuse | Built, tested and reviewed. Waiting for commit and push |
+| T1.5 Flow that survives a crash | Next |
 | T1.6 Close the phase | Planned |
 
 **Blocked:** nothing.

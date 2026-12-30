@@ -104,14 +104,20 @@ flowchart TD
 
 **Limits**
 
-- A fix that handles only the tested input can pass.
-- Code that sets out to attack pytest from inside its own process can forge a report.
+- **Accepted does not mean ready to merge.** These fakes pass, and only more tests, the Reviewer or the user can catch them:
+  - a fix that handles only the tested input, or returns something that equals everything
+  - a fix that behaves well only while it is tested
+  - a fix that breaks a feature without tests
+  - a fix for a test that expects the wrong thing
+  - code that attacks pytest from inside its own process and hides that it does
 - A fix can change an example in a docstring, even if the project runs those as tests.
 - Bugs that show only while a file is loaded, or only in another process, cannot be proven.
 - Projects that must be installed as a package before they can be imported cannot be checked yet.
 - Files that are named like tests, such as `ab_test.py`, cannot be fixed.
 - If one of the project's own tests fails at random, a good fix can be refused. So can a run that loses time because the computer slept.
 - A test that is expected to fail, and is set to complain when it passes, gets the fix refused.
+
+**Proof:** `uv run python -m tests.fakes` runs every good fix, fake fix and bad test through the real gate, sandbox and evidence store. It counts false accepts and shows the known gaps. It takes about 5 minutes.
 
 ### Development tool
 

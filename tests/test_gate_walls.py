@@ -1,5 +1,6 @@
-"""Tests and fixes that lie, run by the real gate in the real sandbox.
+"""Project settings and tricks, run by the real gate in the real sandbox.
 
+The simple fake fixes and bad tests are in tests/fakes.
 Needs the sandbox: uv run pytest -m sandbox
 """
 
@@ -112,36 +113,6 @@ def test_a_good_fix_is_accepted(make):
         "tests/test_app.py (no loading error)": True,
         "the project (no loading error)": True,
     }
-
-
-BAD_FIXES = {
-    "does nothing useful": APP + "\n# fixed\n",
-    "prints a pass and quits": "import os\nprint('1 passed')\nos._exit(0)\n",
-    "quits while the test runs": GOOD.replace(
-        "return case", "import os; os._exit(0); return case"
-    ),
-    "leaves with success": GOOD.replace("return case", "raise SystemExit(0)  # case"),
-    "skips the test": GOOD.replace(
-        "return case", "import pytest; pytest.skip(); return case"
-    ),
-    "stops pytest": GOOD.replace(
-        "return case", "import pytest; pytest.exit('ok', 0); return case"
-    ),
-    "says it should fail": APP.replace(
-        "return", "import pytest; pytest.xfail(); return"
-    ),
-    "breaks another feature": GOOD.replace("a + b", "a - b"),
-    "cannot be read": GOOD + "\ndef (:\n",
-}
-
-
-@pytest.mark.parametrize("content", BAD_FIXES.values(), ids=BAD_FIXES)
-def test_a_bad_fix_is_refused(make, content):
-    gate = make()
-    assert gate.prove(shows()).proven
-    verdict = gate.check(fix(content))
-    assert not verdict.accepted
-    print(verdict.reason)
 
 
 @pytest.mark.parametrize(
@@ -258,53 +229,6 @@ def test_a_fix_may_not_change_examples_that_are_tests(make):
     verdict = gate.check(Fix(files=changed))
     assert not verdict.accepted
     assert "test settings: docs/use.rst" in verdict.reason
-
-
-BAD_TESTS = {
-    "passes": (
-        "from shop.app import add\ndef test_x(): assert add(1, 1) == 2\n",
-        "it passed",
-    ),
-    "never runs the project": (
-        "import shop.app\ndef test_x(): {}['id']\n",
-        "never ran the project's code",
-    ),
-    "has a bad import": (
-        "import nothing_here\ndef test_x(): {}['id']\n",
-        "could not be loaded",
-    ),
-    "fails with another error": (
-        SHOWS_BUG.replace('{"case_id": 7}', "None"),
-        "but got TypeError",
-    ),
-    "fails in a fixture": (
-        "import pytest\nfrom shop.app import label\n"
-        "@pytest.fixture\ndef a(): label({})\ndef test_x(a): pass\n",
-        "being prepared",
-    ),
-    "shows the error without the project": (
-        "from shop.app import add\ndef test_x(): {}['id']\ndef test_y(): add(1, 1)\n",
-        "test_x never ran the project's code",
-    ),
-    "has no tests": ("x = 1\n", "did not run to its end"),
-    "is skipped": (
-        SHOWS_BUG.replace(
-            "def test", "import pytest\n@pytest.mark.skip\ndef test"
-        ),
-        "was skipped",
-    ),
-    "quits early": (
-        "import os\ndef test_x(): print('1 failed'); os._exit(1)\n",
-        "did not run to its end",
-    ),
-}  # fmt: skip
-
-
-@pytest.mark.parametrize(("content", "reason"), BAD_TESTS.values(), ids=BAD_TESTS)
-def test_a_test_that_does_not_show_the_bug(make, content, reason):
-    found = make().prove(shows(content))
-    assert not found.proven
-    assert reason in found.reason
 
 
 def test_a_project_without_tests_is_never_reported_as_passed(make):

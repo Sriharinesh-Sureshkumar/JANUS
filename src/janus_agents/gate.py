@@ -479,7 +479,12 @@ def _expected(test: ReproTest) -> tuple[str, str]:
 def _why_not_as_expected(report: dict, test: ReproTest) -> str | None:
     """None when the test failed because of the expected error in the project's code."""
     if report["code"] != harness.FAILED:
-        return "the test did not run to its end, or was skipped"
+        for name, outcome in report["results"].items():
+            if outcome in ("skipped", "xfailed"):
+                return f"{name} was skipped, or was expected to fail"
+        if report["errors"] and set(report["results"].values()) == {"passed"}:
+            return "a test passed only after it had failed first"
+        return "the test did not run to its end"
     if report["not_loaded"]:
         return f"the test could not be loaded: {_first(report['not_loaded'])}"
     if set(report["collected"]) != set(report["results"]):
@@ -487,7 +492,7 @@ def _why_not_as_expected(report: dict, test: ReproTest) -> str | None:
     kind, message = _expected(test)
     for name, outcome in report["results"].items():
         if outcome not in ("passed", "failed"):
-            return f"{name} did not run to its end, or was skipped"
+            return f"{name} was skipped, or was expected to fail"
         if outcome != "failed":
             continue
         error = report["errors"].get(name)

@@ -172,7 +172,7 @@ def test_a_project_without_tests_is_accepted_but_says_so(judge, box):
     [
         (OK, "it passed"),
         (report({NAME: "failed"}, ran={}), "never ran the project's code"),
-        (report({NAME: "skipped"}), "did not run to its end, or was skipped"),
+        (report({NAME: "skipped"}), "was skipped"),
         (report({NAME: "failed", "b": "skipped"}), "was skipped"),
         (report({NAME: "failed"}, collected=[NAME, "b"]), "not every test"),
         (report({}), "did not run to its end"),
@@ -288,7 +288,7 @@ def test_a_test_that_may_not_be_tried(judge, box, changes, reason):
                 ]
             },
             Suite.NOT_RUN,
-            "did not run to its end",
+            "passed only after it had failed first",
         ),
         ({"repro_after": [STOPPED]}, Suite.NOT_RUN, "because of time"),
         ({"repro_after": [(0, "1 passed")]}, Suite.NOT_RUN, "missing or damaged"),
