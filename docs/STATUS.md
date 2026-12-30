@@ -1,6 +1,6 @@
 # Status
 
-Read this first in every session. Updated 2026-12-30.
+Read this first in every session. Updated 2026-12-31.
 
 **Phase:** 1, the trusted core. Phase 0 is merged into `main`.
 
@@ -9,25 +9,25 @@ Read this first in every session. Updated 2026-12-30.
 | T1.1 Typed records and evidence store | Done, pushed to `build` |
 | T1.2 Whole projects in the sandbox | Done, pushed to `build` |
 | T1.3 Verification gate | Done, pushed to `build` |
-| T1.4 Fake fixes the gate must refuse | Built, tested and reviewed. Waiting for commit and push |
-| T1.5 Flow that survives a crash | Next |
-| T1.6 Close the phase | Planned |
+| T1.4 Fake fixes the gate must refuse | Done, pushed to `build` |
+| T1.5 Flow that survives a crash | Built, tested and reviewed. Waiting for commit and push |
+| T1.6 Close the phase | Next |
 
 **Blocked:** nothing.
 
 **Working style:** solo build, no deadline.
 
-**Rules for the flow (T1.5)**
+**Rules for the agents (Phase 2)**
 
-- A `GateError` or `SandboxError` says nothing about the fix. Repeat the step a few times, then escalate.
-- Use the same image, runtime and import folders for a whole run. The gate refuses anything else.
+- The function that asks a model must stop by itself after a few minutes, and raise `AskError` when it gets no reply.
 - A test that showed the bug cannot be withdrawn during a run. If the test itself is wrong, escalate or start a new run.
-- End a run with a fixed reason text, so the step can be repeated after a crash.
+- To go on after a crash, start the flow with the same image, runtime and import folders.
 
 **Decisions still to come**
 
 | Before | Decision |
 |---|---|
+| Phase 2 | If one fix always breaks its box: escalate the bug, as now, or set that fix aside and try the others |
 | Phase 3 | Benchmark sources and licences, metrics and weights |
 | Phase 4 | Which scanners |
 | Phases 6 and 8 | How to connect to GitHub, Slack and email |

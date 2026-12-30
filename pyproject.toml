@@ -5,6 +5,9 @@ description = "Finds, proves, fixes and reviews bugs. Early setup, no features y
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "langgraph>=1.3.6",
+    "langgraph-checkpoint-sqlite>=3.2.0",
+    "langsmith>=0.18.4",
     "pydantic>=2.14.4",
 ]
 
@@ -17,9 +20,12 @@ build-backend = "uv_build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Attacks on the real sandbox run only when asked: uv run pytest -m sandbox
-addopts = "-m 'not sandbox'"
-markers = ["sandbox: needs the janus-sandbox WSL system"]
+# Slow tests run only when asked: uv run pytest -m sandbox, or -m crash
+addopts = "-m 'not sandbox and not crash'"
+markers = [
+    "sandbox: needs the janus-sandbox WSL system",
+    "crash: kills the flow at every single point, which takes several minutes",
+]
 
 [tool.ruff]
 extend-exclude = ["_reference"]

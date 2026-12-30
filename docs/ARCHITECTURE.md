@@ -1,6 +1,6 @@
 # Architecture
 
-Updated 2026-12-30.
+Updated 2026-12-31.
 
 ## What exists
 
@@ -11,6 +11,7 @@ Updated 2026-12-30.
 - `src/janus_agents/store.py`: the evidence store
 - `src/janus_agents/gate.py`: the verification gate
 - `src/janus_agents/harness.py`: runs pytest inside the box and reports each result
+- `src/janus_agents/flow.py`: takes one bug from step to step
 
 ### The sandbox
 
@@ -56,6 +57,7 @@ One SQLite file that is only ever added to. The database itself enforces the rul
 flowchart LR
     B[Bug] --> R[Run]
     R --> P["Tests and fixes that were proposed"]
+    R --> Q["Requests to a model, their replies, and the working time"]
     P --> E["Executions: raw output and result"]
     E --> V["Verdict on one fix"]
     V --> O["Outcome: verified fixed, unproven or escalated"]
@@ -69,6 +71,8 @@ A run can end as `verified_fixed` only if the stored executions show all of this
 - The commands, the image and the sandbox type stayed the same.
 
 This is checked when the verdict is saved, and again when the run ends.
+
+- A run gets at most 20 requests to a model. Each is counted before it is sent, so a crash cannot hide one.
 
 - A run without an outcome is incomplete.
 - Raw output is stored as bytes with a fingerprint, so damage is noticed.
@@ -119,6 +123,38 @@ flowchart TD
 
 **Proof:** `uv run python -m tests.fakes` runs every good fix, fake fix and bad test through the real gate, sandbox and evidence store. It counts false accepts and shows the known gaps. It takes about 5 minutes.
 
+### The flow
+
+LangGraph decides what comes next and saves the progress after each step. The gate decides what is proven, and the store checks it, so a mistake in the flow cannot make a bad fix look verified.
+
+```mermaid
+flowchart TD
+    T["Write tests: up to 4"] --> P{"Gate: does one show the bug?"}
+    P -- "no, up to 3 rounds" --> T
+    P -- "no rounds left" --> U[Unproven]
+    P -- yes --> F["Write fixes: up to 3"]
+    F --> C{"Gate: does one work? Tried in order"}
+    C -- "no, up to 3 rounds" --> X[Short advice]
+    X --> F
+    C -- "no rounds left" --> E[Escalated]
+    C -- yes --> V[Verified fixed]
+```
+
+- **The agents are not built yet.** Whoever starts the flow passes a function that answers for them.
+- **After a crash, start it again in the same way.** Stored replies, test runs and decisions are used again. At most the request, test run or step that was going on is repeated.
+- **The evidence is the truth, the saved progress is only a shortcut.** If the progress is lost, damaged or does not fit, the flow begins again and uses everything in the evidence store.
+- **Hard limits:** rounds, 20 requests and 4 hours of working time. Time in which the computer sleeps does not count.
+- **Trouble** with the sandbox or the model is tried 3 times, then the bug is escalated. It is never held against a fix.
+- **Replies are untrusted.** One that cannot be used costs a round and nothing else.
+- **A repeated fix is not checked again.** Python code is compared without spacing and comments, everything else exactly.
+- **One JANUS per run.** The lock and the progress are files next to the evidence store.
+- LangGraph brings LangSmith, which can send data to an outside service. The flow switches that off.
+
+**Limits**
+
+- The time is checked between actions. One long check, or a model that never answers, can pass the limit. The function that asks the model must stop by itself.
+- If one test or fix always breaks its box, the whole bug is escalated, even if others are waiting.
+
 ### Development tool
 
 - `.claude/`: the git guard. It is not part of the product
@@ -148,5 +184,5 @@ flowchart TD
 
 - PULSE, THRUST and the Reviewer are agents. Intake and RADAR's ranking are model calls. ORBIT, NOVA and the gate are plain code.
 - The gate is the only part that may decide a fix is verified.
-- LangGraph moves work between steps and saves progress in SQLite. Our own code sets the limits.
+- The flow exists, but without the agents, the Reviewer's attack on a good fix, and the approval.
 - Not drawn: Intake, mapping the project, reviewing pull requests written by people, and scoring.

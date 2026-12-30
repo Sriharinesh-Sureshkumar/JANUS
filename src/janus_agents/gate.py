@@ -117,6 +117,11 @@ class Gate:
                     "Results would not be comparable, so start a new run"
                 )
 
+    @property
+    def files(self) -> Mapping[str, bytes]:
+        """The original project."""
+        return self._files
+
     # Proving the bug
 
     def prove(self, test: ReproTest) -> TestCheck:

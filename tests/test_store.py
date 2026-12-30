@@ -728,12 +728,15 @@ def damage(path, table: str, column: str, value: object, where: str) -> None:
         "data = x'657272'",  # error output, "err"
         "sha IN (SELECT sha FROM proposals)",
         "sha IN (SELECT text_sha FROM bugs)",
+        "sha IN (SELECT question_sha FROM requests)",
+        "sha IN (SELECT reply_sha FROM replies)",
     ],
 )
 def test_a_damaged_run_cannot_end_as_fixed(case, path, where):
     case.repro()
     case.suite()
     case.add(SUITE_BEFORE, Judgement.PASSES, stderr=b"err")
+    case.store.add_reply(case.run, case.store.add_request(case.run, "s", "q"), "r")
     case.accept()
     damage(path, "blobs", "data", b"a lie", where)
     with refused("missing or damaged"):
@@ -780,9 +783,11 @@ def test_no_table_can_be_changed_or_emptied(case, path):
     case.repro()
     case.suite()
     case.accept()
+    case.store.add_reply(case.run, case.store.add_request(case.run, "s", "q"), "r")
+    case.store.add_work(case.run, 1)
     case.store.end_run(case.run, Outcome.VERIFIED_FIXED, "done", case.fix)
     names = tables(path)
-    assert len(names) == 7
+    assert len(names) == 10
     raw = sqlite3.connect(path)
     for name in names:
         assert raw.execute(f"SELECT count(*) FROM {name}").fetchone()[0] > 0
@@ -866,6 +871,10 @@ def test_a_run_ends_once_and_takes_no_more_evidence(case):
         case.store.add_fix(case.run, Fix(files={"new.py": ""}))
     with refused("already ended"):
         case.accept(accepted=False)
+    with refused("already ended"):
+        case.store.add_request(case.run, "tests 1", "?")
+    with refused("already ended"):
+        case.store.add_work(case.run, 1)
 
 
 def test_one_verdict_per_fix(case):
@@ -881,6 +890,47 @@ def test_one_verdict_per_fix(case):
 def test_proposing_the_same_thing_twice_changes_nothing(case):
     assert case.store.add_fix(case.run, FIX) == case.fix
     assert case.store.add_test(case.run, TEST) == case.test
+
+
+# Requests to a model
+
+
+def test_requests_and_replies_come_back_as_they_went_in(case):
+    store, run = case.store, case.run
+    assert store.requests(run.id) == []
+    assert store.add_request(run, "tests 1", "What is नमस्ते?\r\n") == 1
+    assert store.add_request(run, "tests 1", "again") == 2
+    store.add_reply(run, 2, "")
+    store.add_reply(run, 2, "")  # repeated after a crash
+    [first, second] = store.requests(run.id)
+    assert (first.step, first.question) == ("tests 1", "What is नमस्ते?\r\n")
+    assert (first.reply, second.reply) == (None, "")
+    with refused("recorded differently"):
+        store.add_reply(run, 2, "other")
+    with refused("FOREIGN KEY"):
+        store.add_reply(run, 3, "nobody asked")
+    assert store.requests(start(store).id) == []
+
+
+def test_the_database_limits_the_requests_of_each_run(case):
+    for _ in range(20):
+        case.store.add_request(case.run, "s", "q")
+    with refused("too_many_requests"):
+        case.store.add_request(case.run, "s", "q")
+    assert len(case.store.requests(case.run.id)) == 20
+    assert case.store.add_request(start(case.store), "s", "q") == 1
+
+
+def test_working_time_adds_up(case):
+    store, run = case.store, case.run
+    assert store.worked(run.id) == 0
+    for seconds in (1.5, 1.5, 0):
+        store.add_work(run, seconds)
+    assert store.worked(run.id) == 3
+    assert store.worked(start(store).id) == 0
+    for wrong in (-1, float("nan")):
+        with refused("constraint"):
+            store.add_work(run, wrong)
 
 
 # Crashes and wrong files
@@ -959,7 +1009,7 @@ def test_connections_wait_for_each_other(path):
 def test_a_store_from_another_version_is_refused(path, mark):
     Store(path).close()
     raw = sqlite3.connect(path)
-    raw.execute(f"PRAGMA {mark} = 2")
+    raw.execute(f"PRAGMA {mark} = 99")
     raw.close()
     with refused("not a version"):
         Store(path)

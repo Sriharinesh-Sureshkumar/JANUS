@@ -123,6 +123,15 @@ class Run(Record):
     files_sha: Sha  # fingerprint of the project files that were used
 
 
+class Request(Record):
+    """One request to a model. Without a reply, it failed or JANUS was cut off."""
+
+    number: int  # counted in the run, starting at 1
+    step: Text  # for example "fixes 2"
+    question: Text
+    reply: str | None  # exactly as received, and untrusted
+
+
 class ReproTest(Record):
     """A test that should fail because of the bug."""
 

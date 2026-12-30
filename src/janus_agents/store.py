@@ -4,6 +4,8 @@ The database itself enforces the rules, so a bug in JANUS cannot record a false 
 - Nothing can be changed or deleted.
 - Evidence must name a run and the bug that the run belongs to.
 - An accepted verdict needs the executions that prove it, already stored.
+- A run gets a fixed number of requests to a model, and each is counted before it is
+  sent.
 - A run can end as verified_fixed only with an accepted verdict. The proof is checked
   again at that moment, so evidence that arrived later counts.
 
@@ -31,6 +33,7 @@ from janus_agents.models import (
     Outcome,
     Purpose,
     ReproTest,
+    Request,
     Run,
     Source,
     Suite,
@@ -40,8 +43,9 @@ from janus_agents.models import (
 )
 
 APPLICATION = 0x4A4E5553  # "JNUS", marks the file as ours
-VERSION = 1  # raise it with any change to the tables or rules below
+VERSION = 2  # raise it with any change to the tables or rules below
 REPEATS = 3  # how often each test must fail before the fix, and pass after it
+REQUESTS = 20  # the most requests to a model that one run may make
 
 _TABLES = (
     """CREATE TABLE blobs (
@@ -73,6 +77,32 @@ _TABLES = (
         created_at TEXT NOT NULL,
         PRIMARY KEY (run_id, kind, sha),
         FOREIGN KEY (run_id, bug_id) REFERENCES runs (id, bug_id)
+    ) STRICT""",
+    f"""CREATE TABLE requests (
+        run_id TEXT NOT NULL,
+        bug_id TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        step TEXT NOT NULL,
+        question_sha TEXT NOT NULL REFERENCES blobs (sha),
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (run_id, number),
+        FOREIGN KEY (run_id, bug_id) REFERENCES runs (id, bug_id),
+        CONSTRAINT too_many_requests CHECK (number BETWEEN 1 AND {REQUESTS})
+    ) STRICT""",
+    """CREATE TABLE replies (
+        run_id TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        reply_sha TEXT NOT NULL REFERENCES blobs (sha),
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (run_id, number),
+        FOREIGN KEY (run_id, number) REFERENCES requests (run_id, number)
+    ) STRICT""",
+    """CREATE TABLE work (
+        run_id TEXT NOT NULL REFERENCES runs (id),
+        number INTEGER NOT NULL,
+        seconds REAL NOT NULL CHECK (seconds >= 0),
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (run_id, number)
     ) STRICT""",
     """CREATE TABLE executions (
         number INTEGER PRIMARY KEY,
@@ -275,7 +305,7 @@ def _proof(**names: str) -> str:
 
 
 def _triggers() -> Iterator[str]:
-    evidence = ("proposals", "executions", "verdicts")
+    evidence = ("requests", "replies", "work", "proposals", "executions", "verdicts")
     for table in ("blobs", "bugs", "runs", *evidence, "outcomes"):
         for action in ("UPDATE", "DELETE"):
             yield f"""CREATE TRIGGER {table}_no_{action} BEFORE {action} ON {table}
@@ -339,6 +369,7 @@ class Store:
     """Use as a context manager, or call close(). May be shared between threads."""
 
     def __init__(self, path: Path) -> None:
+        self.path = Path(path).absolute()
         self._lock = threading.RLock()
         try:
             self._db = sqlite3.connect(
@@ -477,6 +508,47 @@ class Store:
                 files_sha=run.files_sha,
             )
 
+    def add_request(self, run: Run, step: str, question: str) -> int:
+        """Count a request before it is sent. Return its number."""
+        with self._write():
+            number = self._next("requests", run)
+            self._add(
+                "requests",
+                ("run_id", "number"),
+                run_id=run.id,
+                bug_id=run.bug_id,
+                number=number,
+                step=step,
+                question_sha=self._put(question.encode()),
+            )
+        return number
+
+    def add_reply(self, run: Run, number: int, reply: str) -> None:
+        with self._write():
+            self._add(
+                "replies",
+                ("run_id", "number"),
+                run_id=run.id,
+                number=number,
+                reply_sha=self._put(reply.encode()),
+            )
+
+    def _next(self, table: str, run: Run) -> int:
+        return self._one(
+            f"SELECT coalesce(max(number), 0) + 1 FROM {table} WHERE run_id = ?", run.id
+        )[0]
+
+    def add_work(self, run: Run, seconds: float) -> None:
+        """Time in which JANUS worked on the run since this was last called."""
+        with self._write():
+            self._add(
+                "work",
+                ("run_id", "number"),
+                run_id=run.id,
+                number=self._next("work", run),
+                seconds=float(seconds),
+            )
+
     def add_test(self, run: Run, test: ReproTest) -> str:
         """Return the test's fingerprint."""
         if not isinstance(test, ReproTest):
@@ -566,6 +638,8 @@ class Store:
             """SELECT stdout_sha FROM executions WHERE run_id = :run
             UNION SELECT stderr_sha FROM executions WHERE run_id = :run
             UNION SELECT sha FROM proposals WHERE run_id = :run
+            UNION SELECT question_sha FROM requests WHERE run_id = :run
+            UNION SELECT reply_sha FROM replies WHERE run_id = :run
             UNION SELECT text_sha FROM bugs WHERE id = :bug""",
             {"run": run.id, "bug": run.bug_id},
         ).fetchall()
@@ -595,6 +669,30 @@ class Store:
     def fix(self, sha: str) -> Fix:
         with self._guard():
             return Fix.model_validate_json(self._get(sha))
+
+    def worked(self, run_id: str) -> float:
+        """Seconds in which JANUS worked on the run, all starts together."""
+        sql = "SELECT coalesce(sum(seconds), 0.0) FROM work WHERE run_id = ?"
+        return self._one(sql, run_id)[0]
+
+    def requests(self, run_id: str) -> list[Request]:
+        """Oldest first."""
+        with self._guard():
+            rows = self._db.execute(
+                """SELECT number, step, question_sha, reply_sha
+                FROM requests LEFT JOIN replies USING (run_id, number)
+                WHERE run_id = ? ORDER BY number""",
+                (run_id,),
+            ).fetchall()
+            return [
+                Request(
+                    number=number,
+                    step=step,
+                    question=self._get(question).decode(),
+                    reply=None if reply is None else self._get(reply).decode(),
+                )
+                for number, step, question, reply in rows
+            ]
 
     def _rows(self, table: str, names: str, order: str, run_id: str) -> list[dict]:
         with self._guard():

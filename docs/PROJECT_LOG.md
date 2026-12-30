@@ -4,6 +4,65 @@ Newest entry first. Labels: VERIFIED (run, output seen), UNVERIFIED, MOCKED, PLA
 
 ---
 
+## T1.5: Flow that survives a crash
+
+**Date:** 2026-12-31 (UTC+05:30)
+
+**What was built**
+
+- A flow that takes one bug through writing tests, proving the bug, writing fixes and checking them, with short advice between rounds. It ends as verified fixed, unproven or escalated.
+- It goes on where it was after a crash, and has hard limits on rounds, requests and working time.
+- The evidence store now also keeps every request to a model, its reply and the working time. The database refuses request 21 of a run.
+- The model is MOCKED: the tests use prepared answers. No agent exists yet.
+
+**Files added:** `src/janus_agents/flow.py`, `tests/flow_child.py`, `tests/test_flow.py`, `tests/test_flow_walls.py`
+
+**Files changed:** `src/janus_agents/store.py`, `src/janus_agents/models.py`, `src/janus_agents/gate.py` (shows the original files, no decision changed), `tests/test_store.py`, `pyproject.toml`, `uv.lock`, `README.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`, `docs/PROJECT_LOG.md`
+
+**Checks**, all VERIFIED
+
+| Check | Result |
+|---|---|
+| `uv run pytest` | 710 passed |
+| `uv run pytest -m crash` | Killed at each of 291 points and started again: same evidence as an unbroken run, at most one request or test run repeated. Another run was killed over and over. 2 passed |
+| `uv run pytest -m sandbox tests/test_flow_walls.py`, with gVisor and with plain Docker | Real gate and sandbox, killed at least 3 times: 1 passed each |
+| `uv run python -m tests.fakes`, with gVisor, before the last small fixes to the flow | 0 false accepts of 44, 0 wrong answers of 57 |
+| `uv run ruff check .` | Clean |
+| Safeguards of the flow switched off one at a time, in a copy | All noticed, after tests were added for those that were not |
+
+**Review findings** (separate subagent, two rounds)
+
+- Neither round found a way to make a bad fix look verified, or lost evidence.
+- Round 1: 17 findings, 1 high and 5 medium. 16 were fixed.
+  - High: a good fix was skipped as a repeat, if an earlier version also named a forbidden file.
+  - Really different fixes could be taken for the same.
+  - A crash repeated a whole batch, and lost the working time.
+  - The lock did not stop a second JANUS that kept its progress in another folder.
+  - The test for the tracing protection could pass without the protection.
+- Round 2: the fixes hold, and 6 smaller findings, 1 medium. All were fixed. The medium one was a rarer way to skip a corrected fix.
+- Not changed: if one test or fix always breaks its box, the whole bug is escalated. The user decides about this in Phase 2.
+- The changes after round 2 were tested but not reviewed again.
+
+**Unverified**
+
+- A real power cut, a computer that really sleeps, and a full disk. The tests kill the process.
+- Real models and real projects.
+
+**Noticed**
+
+- Windows stops the sandbox system when nothing uses it, and the clean-up timer stops with it. Leftover boxes are stopped too, and are removed soon after the next start.
+
+**Minor calls**
+
+- `langgraph` and `langgraph-checkpoint-sqlite` follow D-002. `langsmith` comes with them, and is listed because the flow uses it to switch tracing off.
+- The version of the evidence store is now 2. Files from version 1 are refused. Only tests had made any.
+- The kill at every point has its own mark, `crash`, because it takes 9 minutes. The usual tests kill the flow at a sample of the points.
+- Total working time is limited to 4 hours per bug, trouble is tried 3 times, and replies longer than 200,000 characters are not read.
+
+**Next step:** T1.6, close the phase.
+
+---
+
 ## T1.4: Fake fixes the gate must refuse
 
 **Date:** 2026-12-30 (UTC+05:30)
