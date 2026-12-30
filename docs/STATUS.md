@@ -7,9 +7,9 @@ Read this first in every session. Updated 2026-12-30.
 | Task | State |
 |---|---|
 | T1.1 Typed records and evidence store | Done, pushed to `build` |
-| T1.2 Whole projects in the sandbox | Built, tested and reviewed. Waiting for commit and push |
-| T1.3 Verification gate | Next |
-| T1.4 Fake fixes the gate must refuse | Planned |
+| T1.2 Whole projects in the sandbox | Done, pushed to `build` |
+| T1.3 Verification gate | Built, tested and reviewed. Waiting for commit and push |
+| T1.4 Fake fixes the gate must refuse | Next |
 | T1.5 Flow that survives a crash | Planned |
 | T1.6 Close the phase | Planned |
 
@@ -17,13 +17,10 @@ Read this first in every session. Updated 2026-12-30.
 
 **Working style:** solo build, no deadline.
 
-**Rules the gate must follow (T1.3)**
+**Rules for the flow (T1.5)**
 
-- Use the same image from `install_packages` before and after the fix, and store its fingerprint.
-- Create each execution ID before the command runs.
-- Refuse fixes that touch tests or test settings. The store only protects the proving tests themselves.
-- Leave skipped tests out of the per-test results.
-- Never record sandbox trouble as a refused fix. A fix gets one verdict per run.
+- A `GateError` or `SandboxError` says nothing about the fix. Repeat the step a few times, then escalate.
+- Use the same image, runtime and import folders for a whole run. The gate refuses anything else.
 - A test that showed the bug cannot be withdrawn during a run. If the test itself is wrong, escalate or start a new run.
 - End a run with a fixed reason text, so the step can be repeated after a crash.
 

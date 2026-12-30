@@ -4,6 +4,63 @@ Newest entry first. Labels: VERIFIED (run, output seen), UNVERIFIED, MOCKED, PLA
 
 ---
 
+## T1.3: Verification gate
+
+**Date:** 2026-12-30 (UTC+05:30)
+
+**What was built**
+
+Plain code that decides whether a test shows a bug and whether a fix works. It runs the tests in the sandbox, stores what happened and lets the evidence store check the whole proof again. No model takes part.
+
+**Files added:** `src/janus_agents/gate.py`, `src/janus_agents/harness.py`, `tests/test_gate.py`, `tests/test_gate_walls.py`
+
+**Files changed:** `src/janus_agents/store.py` (a refused proof has its own error, `NotProven`; no rule changed), `README.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`, `docs/PROJECT_LOG.md`
+
+**Also:** `tests/test_git_guard.py` has a new layout from the code formatter. That happened in T1.2 and was left out of its commit.
+
+**Checks**, all VERIFIED
+
+| Check | Result |
+|---|---|
+| `uv run pytest` | 625 passed |
+| `uv run pytest -m sandbox tests/test_gate_walls.py`, with gVisor | 41 passed |
+| The same with plain Docker, first run | 39 passed, 2 failed. The computer slept during the run, which took 10 hours |
+| The same with plain Docker, repeated without a change | 41 passed |
+| `uv run pytest -m sandbox tests/test_sandbox_walls.py`, with gVisor | 65 passed |
+| `uv run ruff check .` | Clean |
+| Each condition of the gate switched off, one at a time, with the quick tests only, before the third round of fixes | 6 not noticed: 5 affect only wording, 1 is covered by the sandbox tests |
+
+One of the two failures was a `SandboxError` from Docker not answering, with a time limit that had already passed. The message of the other was not kept.
+
+**Problems found while building**
+
+- A test that never touched the project was accepted as proof, because Python's own built-in code was counted as project code.
+- Trouble in the setup could have counted against a fix.
+
+**Review findings** (separate subagent, three rounds, told to break it)
+
+- Round 1: 18 findings, 4 high. A fix that calls `pytest.xfail()` was accepted. Good fixes were refused in projects with examples in docstrings, with a broken test file, or with tests in a changing order.
+- Round 2: 11 findings, 1 high. A fix could skip a part of a test, and be accepted. Several project settings got good fixes refused.
+- Round 3: 1 new finding, and 1 from round 2 that was only partly fixed. A fix could change the expected answers in test files that are not Python.
+- All were fixed, except the limits in `docs/ARCHITECTURE.md`. The round 3 fixes were tested but not reviewed again.
+
+**Unverified**
+
+- Real projects, pytest-django and older versions of pytest.
+- A real stop for time or output inside the gate. The quick tests cover this with a stand-in.
+- What a sleeping computer does to a decision. It can make a run look too slow, which counts against a fix.
+
+**Minor calls**
+
+- Limits: 2 minutes for a new test, 15 minutes and 4 GB for the project's own tests.
+- A new test file must be named `test_*.py` and must not exist yet.
+- `ImportError`, `ModuleNotFoundError` and `SyntaxError` are not accepted as the expected error.
+- A project whose own tests are all skipped is not the same as a project without tests. The verdict says that none passed before.
+
+**Next step:** T1.4, the fake fixes that the gate must refuse.
+
+---
+
 ## T1.2: Whole projects in the sandbox
 
 **Date:** 2026-12-30 (UTC+05:30)

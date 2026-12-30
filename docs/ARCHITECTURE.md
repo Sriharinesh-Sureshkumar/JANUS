@@ -9,6 +9,8 @@ Updated 2026-12-30.
 - `sandbox/`: creates the WSL system the containers run in
 - `src/janus_agents/models.py`: strict records. Unknown fields and wrong types are refused
 - `src/janus_agents/store.py`: the evidence store
+- `src/janus_agents/gate.py`: the verification gate
+- `src/janus_agents/harness.py`: runs pytest inside the box and reports each result
 
 ### The sandbox
 
@@ -73,6 +75,43 @@ This is checked when the verdict is saved, and again when the run ends.
 - **Limit:** these rules stop mistakes and hand-typed rows. Someone who owns the file can still alter it.
 - **Limit:** the store trusts what the gate says about each execution, such as whether a test failed for the expected reason.
 - **Limit:** raw output has a fingerprint, but short fields such as the exit code do not.
+
+### The verification gate
+
+Plain code, no model. It decides whether a test shows the bug and whether a fix works.
+
+```mermaid
+flowchart TD
+    T[New test] --> B{"Fails 3 times on the original code, as expected?"}
+    B -- no --> N[Does not show the bug, with the reason]
+    B -- yes --> F[Fix]
+    F --> P{"Touches tests, test settings or package lists?"}
+    P -- yes --> R[Refused, with the reason]
+    P -- no --> A{"The same test passes 3 times on the fixed copy?"}
+    A -- no --> R
+    A -- yes --> S{"The project's own tests: nothing worse?"}
+    S -- no --> R
+    S -- yes --> E[(Evidence store checks the whole proof again)]
+    E --> V[Accepted]
+```
+
+- **The output of the tests is not trusted.** The harness reports each test separately from what the tests print. If the report is missing, unfinished or damaged, it is never a pass.
+- **A test shows the bug** only if it fails with the expected error while a function of the project ran. A bad import or a failed preparation does not count.
+- **Skipping is not passing.** The same goes for a test that is expected to fail, or that needed several tries.
+- **Trouble is not a refusal.** If the sandbox breaks, the gate raises an error and records nothing about the fix, so the step can be repeated.
+- **A decision about a fix is final** within a run.
+- The project's test settings stay in force, except those that choose tests, spread them over processes or demand a coverage level.
+
+**Limits**
+
+- A fix that handles only the tested input can pass.
+- Code that sets out to attack pytest from inside its own process can forge a report.
+- A fix can change an example in a docstring, even if the project runs those as tests.
+- Bugs that show only while a file is loaded, or only in another process, cannot be proven.
+- Projects that must be installed as a package before they can be imported cannot be checked yet.
+- Files that are named like tests, such as `ab_test.py`, cannot be fixed.
+- If one of the project's own tests fails at random, a good fix can be refused. So can a run that loses time because the computer slept.
+- A test that is expected to fail, and is set to complain when it passes, gets the fix refused.
 
 ### Development tool
 

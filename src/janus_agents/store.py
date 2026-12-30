@@ -312,6 +312,10 @@ class EvidenceError(RuntimeError):
     """The store refused a record, or what it holds is damaged."""
 
 
+class NotProven(EvidenceError):
+    """The stored executions do not prove what the record claims."""
+
+
 def new_id() -> str:
     return uuid.uuid4().hex
 
@@ -396,6 +400,8 @@ class Store:
             try:
                 yield
             except (sqlite3.Error, ValueError, TypeError, OverflowError) as error:
+                if str(error).startswith("not proven: "):
+                    raise NotProven(str(error)) from error
                 raise EvidenceError(str(error)) from error
 
     @contextmanager
