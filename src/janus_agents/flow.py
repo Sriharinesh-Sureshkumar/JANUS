@@ -7,8 +7,8 @@ it. So a mistake in here can waste time, but it cannot make a bad fix look verif
 Every step can be repeated: replies, test runs and decisions that are already stored are
 used again. Only what was going on at the moment of the crash is done once more.
 
-The agents are not built yet. Whoever starts a flow passes a function that answers for
-them.
+Whoever starts a flow passes a function that asks a model, and one that writes out the
+question for it. questions.py has both.
 """
 
 import ast
@@ -32,6 +32,7 @@ from langgraph.types import StateSnapshot
 from langsmith import tracing_context
 from pydantic import ValidationError
 
+from janus_agents.changes import ChangeError, Changes, build
 from janus_agents.gate import Gate, GateError, diff, explain
 from janus_agents.llm import AskError, Paused
 from janus_agents.models import (
@@ -62,6 +63,12 @@ class _Stop(Exception):
 # It must always come back, because nothing here can interrupt it.
 # Any other error, such as Paused, stops the flow without ending the run.
 Ask = Callable[[str, str], str]
+# Gets the name of the step and the facts, returns the question. It is stored as it is.
+Write = Callable[[str, dict], str]
+
+
+def _as_json(step: str, facts: dict) -> str:
+    return json.dumps(facts, ensure_ascii=False)
 
 
 @dataclass(frozen=True)
@@ -196,12 +203,14 @@ class Flow:
         gate: Gate,
         ask: Ask,
         limits: FlowLimits = FlowLimits(),  # noqa: B008, it cannot be changed
+        write: Write = _as_json,
     ) -> None:
         if gate.run != run:
             raise ValueError("The gate belongs to another run")
         self._store, self._run, self._gate = store, run, gate
-        self._ask_model, self._limits = ask, limits
+        self._ask_model, self._limits, self._write = ask, limits, write
         self._clock: _Clock | None = None
+        self._diffs: dict[str, str] = {}
         self._failure: Exception | None = None  # what went wrong inside a step
 
     def _file(self, name: str) -> Path:
@@ -340,7 +349,9 @@ class Flow:
         number = state["test_round"] + 1
         question = {"bug": self._bug_text(), "tried": self._tried_tests(state)}
         reply = self._ask(f"tests {number}", question)
-        tests, problems = _read(reply, "tests", ReproTest, self._limits.tests)
+        tests, problems = read_proposals(
+            reply, "tests", ReproTest.model_validate, self._limits.tests
+        )
         shas = [self._store.add_test(self._run, test) for test in tests]
         return {
             "next": "prove_tests",
@@ -387,7 +398,7 @@ class Flow:
             "context": state["context"],
         }
         reply = self._ask(f"fixes {number}", question)
-        fixes, problems = _read(reply, "fixes", Fix, self._limits.fixes)
+        fixes, problems = read_proposals(reply, "fixes", self._fix, self._limits.fixes)
         shas = [self._store.add_fix(self._run, fix) for fix in fixes]
         return {
             "next": "check_fixes",
@@ -395,6 +406,9 @@ class Flow:
             "waiting": list(dict.fromkeys(shas)),
             "fixes": state["fixes"] + problems,
         }
+
+    def _fix(self, item: object) -> Fix:
+        return read_fix(self._gate.files, item)
 
     def _check_fixes(self, state: State) -> dict:
         """One at a time, in the order given. The first good one ends the run."""
@@ -452,11 +466,16 @@ class Flow:
         ]
 
     def _tried_fixes(self, state: State) -> list[dict]:
-        files = self._gate.files
         return [
-            {"fix": sha and _short(diff(files, self._store.fix(sha)), 4000), "why": why}
-            for sha, why in state["fixes"]
+            {"fix": sha and self._diff(sha), "why": why} for sha, why in state["fixes"]
         ]
+
+    def _diff(self, sha: str) -> str:
+        """Kept, because it can take long for a large file and is needed every round."""
+        if sha not in self._diffs:
+            whole = diff(self._gate.files, self._store.fix(sha))
+            self._diffs[sha] = _short(whole, 4000)
+        return self._diffs[sha]
 
     def _bug_text(self) -> str:
         return self._store.bug(self._run.bug_id).text
@@ -467,11 +486,11 @@ class Flow:
         for request in earlier:
             if request.step == step and request.reply is not None:
                 return request.reply
-        text = json.dumps(question, ensure_ascii=False)
         for left in reversed(range(self._limits.tries)):
             self._check_time()
             if len(self._store.requests(self._run.id)) >= self._limits.requests:
                 raise _Stop("the requests for this bug are used up")
+            text = self._write(step, question)  # a second try can ask differently
             number = self._store.add_request(self._run, step, text)
             try:
                 reply = self._ask_model(step, text)
@@ -525,14 +544,19 @@ class Flow:
                 lock.close()
 
 
-def _read[R: Record](
-    reply: str, key: str, kind: type[R], most: int
+def read_fix(files: Mapping[str, bytes], item: object) -> Fix:
+    """A fix from its changed parts, as a model hands them in."""
+    return build(files, Changes.model_validate(item))
+
+
+def read_proposals[R: Record](
+    reply: str, key: str, make: Callable[[object], R], most: int
 ) -> tuple[list[R], list[list[str]]]:
     """The usable proposals in a reply, and what is wrong with the others."""
     if len(reply) > REPLY:
         return [], [["", "the reply was too long"]]
     try:
-        found = json.loads(reply)[key]
+        found = _find(reply, key)[key]
         if not isinstance(found, list):
             raise TypeError("not a list")
     except (ValueError, TypeError, LookupError, RecursionError) as error:
@@ -540,14 +564,44 @@ def _read[R: Record](
     good, problems = [], []
     for item in found[:most]:
         try:
-            good.append(kind.model_validate(item))
+            good.append(make(item))
         except ValidationError as error:
             first = error.errors(include_url=False, include_input=False)[0]
             where = ".".join(map(str, first["loc"]))
             problems.append(["", f"not usable: {where}: {first['msg']}"[:500]])
+        except ChangeError as error:
+            problems.append(["", f"not usable: {error}"[:500]])
     if not found:
         problems.append(["", "the reply had no proposals"])
     return good, problems
+
+
+def _find(reply: str, key: str) -> dict:
+    """The JSON object in a reply. Models like to write something around it.
+
+    The last one that proposes something counts, because drafts come first. Line breaks
+    inside a text are accepted, although JSON forbids them.
+    """
+    decoder = json.JSONDecoder(strict=False)
+    try:
+        return decoder.decode(reply)
+    except ValueError as error:
+        problem = error
+    begins = re.compile(rf'\{{\s*"{key}"\s*:|(?<=```json)\s*\{{|(?<=```)\s*\{{')
+    starts = [reply.index("{", found.start()) for found in begins.finditer(reply)]
+    empty = None
+    for start in reversed(starts[-10:]):
+        try:
+            found = decoder.raw_decode(reply, start)[0]
+        except ValueError as error:
+            problem = error
+            continue
+        if found.get(key):
+            return found
+        empty = empty or found
+    if empty is None:
+        raise problem
+    return empty
 
 
 def idea(fix: Fix, original: Mapping[str, bytes]) -> frozenset[tuple[str, str]]:

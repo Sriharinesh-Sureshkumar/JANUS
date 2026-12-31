@@ -14,7 +14,7 @@ import httpx
 import pytest
 
 from janus_agents import llm
-from janus_agents.llm import AskError, Client, Paused, Reply, SetupError
+from janus_agents.llm import AskError, Client, CutOff, Paused, Reply, SetupError
 
 KEY = "sk-test-not-a-real-key"
 KEYS = {"OPENROUTER_API_KEY": KEY, "GROQ_API_KEY": KEY}
@@ -197,7 +197,7 @@ def test_a_strange_code_inside_an_answer_can_be_tried_again(code):
         ),
         (answer(message={"content": "x", "error": "bad"}), AskError, "bad"),
         ({"error": {"code": "401"}}, SetupError, "error 401"),
-        (answer("half", finish_reason="length"), AskError, "cut off"),
+        (answer("half", finish_reason="length"), CutOff, "cut off"),
         (answer(""), AskError, "empty"),
         (answer(" \n"), AskError, "empty"),
         (answer(None), AskError, "empty"),

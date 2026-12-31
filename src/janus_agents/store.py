@@ -670,6 +670,19 @@ class Store:
         with self._guard():
             return Fix.model_validate_json(self._get(sha))
 
+    def proposals(self, run_id: str, kind: str) -> list[str]:
+        """Fingerprints of the tests or fixes of a run, oldest first."""
+        sql = "SELECT sha FROM proposals WHERE (run_id, kind) = (?, ?) ORDER BY rowid"
+        with self._guard():
+            return [sha for (sha,) in self._db.execute(sql, (run_id, kind))]
+
+    def end(self, run_id: str) -> tuple[str, str | None]:
+        """Why the run ended, and the fix that ended it, if any."""
+        sql = "SELECT reason, fix_sha FROM outcomes WHERE run_id = ?"
+        if (row := self._one(sql, run_id)) is None:
+            raise EvidenceError(f"The run {run_id} has not ended")
+        return row
+
     def worked(self, run_id: str) -> float:
         """Seconds in which JANUS worked on the run, all starts together."""
         sql = "SELECT coalesce(sum(seconds), 0.0) FROM work WHERE run_id = ?"

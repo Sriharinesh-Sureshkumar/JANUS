@@ -54,6 +54,7 @@ _IMPORT = re.compile(
     re.MULTILINE,
 )
 _START = re.compile(r"(?: {4}|\t)?(@[\w.]+[ \t]*(?:[(#\n]|$)|async def |def |class )")
+NOT_SHOWN = re.compile(r"# \[lines \d+ to \d+ are not shown\]")
 _COMMON = frozenset(
     """
     a about after all also an and any are as at be been before but by can cannot

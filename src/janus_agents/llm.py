@@ -43,6 +43,10 @@ class AskError(RuntimeError):
         self.wait = wait
 
 
+class CutOff(AskError):
+    """The reply was too long. The same question would probably be cut off again."""
+
+
 class Paused(RuntimeError):
     """The free limit is used up. Start the run again later."""
 
@@ -212,6 +216,10 @@ class Client:
     ) -> None:
         self._model, self._transport, self._pace = model, transport, pace
 
+    @property
+    def name(self) -> str:
+        return self._model.name
+
     def ask(self, system: str, question: str) -> Reply:
         """Send one request. system: our instructions. question: may be untrusted."""
         self._pace.wait(self._model)
@@ -256,7 +264,7 @@ class Client:
             raise AskError(f"{name}: the answer is not in the expected form")
         text, reason = message.get("content"), choice.get("finish_reason")
         if reason == "length":
-            raise AskError(f"{name}: the reply was cut off, it is too long")
+            raise CutOff(f"{name}: the reply was cut off, it is too long")
         if reason != "stop":
             raise AskError(f"{name}: the reply is not finished: {_clean(reason)}")
         if not isinstance(text, str) or not text.strip():

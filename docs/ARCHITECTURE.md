@@ -14,6 +14,23 @@ Updated 2026-12-31.
 - `src/janus_agents/flow.py`: takes one bug from step to step
 - `src/janus_agents/context.py`: picks the code a model gets to see for a bug
 - `src/janus_agents/llm.py`: asks a model one question. The models are listed in `llm.toml`
+- `src/janus_agents/questions.py`: writes the questions for tests, fixes and advice
+- `src/janus_agents/changes.py`: puts the changed parts of a fix into the original files
+- `src/janus_agents/report.py`: writes the report of a run from the evidence
+- `src/janus_agents/__main__.py`: the command that runs a bug
+
+### From a reply to a fix
+
+- A model quotes the old text and gives the new text (D-017). The old text must be in the original file exactly once, or the fix is refused with a reason.
+- Everything outside the changed parts stays the same, byte for byte. New text gets the line ends that the file uses.
+- The gate and the evidence store still work with complete files.
+
+### Writing the questions
+
+- The complete question is stored before it is sent, and exactly that is sent.
+- The report, the code and earlier replies stand between marks with a random name, and the instructions call them data. This lowers the risk of a hidden instruction, but does not remove it. The gate protects the result, because no reply is believed.
+- At most 60 files and about 60,000 characters of code. Free space is filled with other small files, so a small project is shown completely.
+- The model for short tasks only gives advice after failed fixes. Its question is at most about 9,000 bytes, because of its limit per minute.
 
 ### Picking the code for a model
 

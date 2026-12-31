@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from fakes.cases import APP, GOOD, SHOP, SHOWS_BUG
 from fakes.runner import image
+from flow_child import whole_files
 
 from janus_agents import sandbox
 from janus_agents.flow import Flow, FlowLimits
@@ -39,9 +40,9 @@ TEST = {
 }
 REPLIES = {
     "tests 1": {"tests": [TEST]},
-    "fixes 1": {"fixes": [{"files": {"shop/app.py": APP + "# done\n"}}]},
+    "fixes 1": {"fixes": [whole_files({"shop/app.py": APP + "# done\n"}, FILES)]},
     "context 1": {},
-    "fixes 2": {"fixes": [{"files": {"shop/app.py": GOOD}}]},
+    "fixes 2": {"fixes": [whole_files({"shop/app.py": GOOD}, FILES)]},
 }
 
 

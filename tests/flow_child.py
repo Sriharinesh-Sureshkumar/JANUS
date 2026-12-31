@@ -31,8 +31,22 @@ def a_test(name: str, content: str = "shows the bug") -> dict:
     return {"path": f"test_{name}.py", "content": content, "expected": "KeyError: 'id'"}
 
 
+def whole_files(files: dict[str, str | None], original=FILES) -> dict:
+    """A fix that replaces, adds or deletes whole files."""
+    return {
+        "changes": [
+            {
+                "path": path,
+                "old": "" if new is None else original.get(path, b"").decode(),
+                "new": new,
+            }
+            for path, new in files.items()
+        ]
+    }
+
+
 def fix(content: str) -> dict:
-    return {"files": {"app.py": content}}
+    return whole_files({"app.py": content})
 
 
 # A long way: a useless test, refused fixes, advice, a repeated fix, and a good fix.

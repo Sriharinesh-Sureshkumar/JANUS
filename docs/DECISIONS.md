@@ -306,3 +306,16 @@ Date: 2026-12-31
 
 **Recommended:** B, until ORBIT replaces it in Phase 4. **User's choice:** B.
 **Would reopen it:** it often misses the right file.
+
+## D-017: How does a model hand in a fix?
+
+Date: 2026-12-31
+
+- **A: Only the changed parts.** The model quotes the old text and gives the new text. Code puts it into the original file.
+- **B: Complete files**, as before. Large files are shown in pieces, so the model could remove what it never saw.
+- **C: A patch.** Models often get the line numbers wrong.
+
+**Recommended:** A. **User's choice:** A.
+**Would reopen it:** the free models often fail to copy the old text exactly.
+
+**Minor calls in T2.3:** replies are JSON, and text around the JSON is ignored. Each run keeps its settings, report and patch in `var/`. If the model for short tasks fails, the main model gives the advice.

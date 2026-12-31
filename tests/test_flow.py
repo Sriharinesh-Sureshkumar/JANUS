@@ -13,7 +13,7 @@ from pathlib import Path
 import flow_child
 import langsmith.utils
 import pytest
-from flow_child import RUN, a_test, fix
+from flow_child import RUN, a_test, fix, whole_files
 from langgraph.checkpoint.sqlite import SqliteSaver
 from test_gate import report
 
@@ -120,6 +120,66 @@ def test_a_bug_that_nobody_can_fix(world):
     steps = ["tests 1", "fixes 1", "context 1", "fixes 2", "context 2", "fixes 3"]
     assert world.asked == steps
     assert "the same as an earlier fix" in str(world.questions["fixes 3"]["tried"])
+
+
+# Reading replies
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Sure!\n```json\n{}\n```\nI hope this helps.",
+        'First idea: {{"tests": [{{"path": "x"}}]}}\nBetter:\n{}',
+        '{}\nor, if you prefer nothing: {{"tests": []}}',
+        '{{"tests": broken\n{}',
+        '<think>{{ "tests": }}</think>{}',
+    ],
+)
+def test_text_around_the_proposals_does_no_harm(world, reply):
+    world.replies = {
+        "tests": reply.format(json.dumps(GOOD_TEST)), "fixes": GOOD_FIX,
+    }  # fmt: skip
+    assert world.flow().run() is Outcome.VERIFIED_FIXED
+    assert world.asked == ["tests 1", "fixes 1"]
+
+
+def test_other_keys_and_line_breaks_in_a_text_are_accepted(world):
+    [test] = GOOD_TEST["tests"]
+    raw = json.dumps({"why": "because", "tests": [test | {"content": "a\nb"}]})
+    raw = raw.replace("a\\nb", "a\nb")
+    world.replies = {"tests": f"```\n{raw}\n```", "fixes": GOOD_FIX}
+    assert world.flow().run() is Outcome.VERIFIED_FIXED
+
+
+@pytest.mark.parametrize("reply", ['{"other": 1}', "[]", "5", "null", "{}"])
+def test_json_without_proposals_costs_only_one_round(world, reply):
+    world.replies = {"tests 1": reply, "tests 2": GOOD_TEST, "fixes": GOOD_FIX}
+    assert world.flow().run() is Outcome.VERIFIED_FIXED
+    assert "could not be read" in str(world.questions["tests 2"]["tried"])
+
+
+def test_a_quote_that_does_not_fit_is_explained_and_costs_only_that_fix(world):
+    wrong = {"changes": [{"path": "app.py", "old": "no such line", "new": "x"}]}
+    world.replies = {
+        "tests": GOOD_TEST, "context": "look again",
+        "fixes 1": {"fixes": [wrong]}, "fixes 2": GOOD_FIX,
+    }  # fmt: skip
+    assert world.flow().run() is Outcome.VERIFIED_FIXED
+    assert "not in the file: 'no such line'" in str(world.questions["fixes 2"]["tried"])
+
+
+def test_a_second_try_can_ask_differently(world):
+    world.replies = {"tests": [AskError("busy"), GOOD_TEST], "fixes": GOOD_FIX}
+    flow, written = world.flow(), []
+
+    def write(step, facts):
+        written.append(step)
+        return json.dumps({"number": len(written)})
+
+    flow._write = write
+    assert flow.run() is Outcome.VERIFIED_FIXED
+    stored = [json.loads(r.question)["number"] for r in world.store.requests(RUN.id)]
+    assert stored == [1, 2, 3]
 
 
 # Limits
@@ -328,7 +388,7 @@ def test_long_texts_are_cut_before_they_are_sent(world):
     world.replies = {
         "tests 1": {"tests": [a_test("a", "useless" * 9_000)]},
         "tests 2": GOOD_TEST,
-        "fixes": {"fixes": [{"files": long}, fix("bad\n" * 9_000)]},
+        "fixes": {"fixes": [whole_files(long), fix("bad\n" * 9_000)]},
         "context": "x" * 99_000,
     }
     world.flow().run()
@@ -402,7 +462,7 @@ def test_a_good_fix_without_its_forbidden_file_is_checked(world, extra):
     path = "tests/test_old.py"
     if path in extra:
         extra = {path: flow_child.FILES[path].decode()}  # listed, but not changed
-    bad = {"files": {"app.py": "good\n"} | extra}
+    bad = whole_files({"app.py": "good\n"} | extra)
     world.replies = {
         "tests": GOOD_TEST, "fixes 1": {"fixes": [bad]}, "fixes 2": GOOD_FIX,
     }  # fmt: skip
@@ -425,7 +485,7 @@ def test_a_good_fix_without_a_test_file_that_only_the_report_names(world, monkey
         return Result(made["code"], out, b"", kwargs["runtime"], None, kwargs["image"])
 
     monkeypatch.setattr(gate.sandbox, "run", box)
-    bad = {"files": {"app.py": "good\n", path: "own tests\n"}}
+    bad = whole_files({"app.py": "good\n", path: "own tests\n"}, files)
     world.replies = {
         "tests": GOOD_TEST, "fixes 1": {"fixes": [bad]}, "fixes 2": GOOD_FIX,
     }  # fmt: skip

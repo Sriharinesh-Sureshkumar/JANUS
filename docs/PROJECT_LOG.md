@@ -4,6 +4,56 @@ Newest entry first. Labels: VERIFIED (run, output seen), UNVERIFIED, MOCKED, PLA
 
 ---
 
+## T2.3: Questions, changed parts and one command that runs a bug
+
+**Date:** 2026-12-31 (UTC+05:30)
+
+**What was done**
+
+- `changes.py` puts the changed parts that a model hands in into the original files (D-017).
+- `questions.py` writes the questions for tests, fixes and advice. The exact question is stored before it is sent.
+- `report.py` writes the report of a run from the evidence store.
+- `python -m janus_agents` runs a bug with `fix`, and goes on after a stop with `go-on`.
+- The flow finds the JSON in a reply that has other text around it.
+- Tests of the flow that handed in whole files now hand in changed parts. What they check did not change.
+
+**Files changed:** `src/janus_agents/` (`__main__.py`, `changes.py`, `questions.py`, `report.py`, `context.py`, `flow.py`, `llm.py`, `store.py`), `tests/` (`test_changes.py`, `test_main.py`, `test_questions.py`, `flow_child.py`, `test_flow.py`, `test_flow_walls.py`, `test_llm.py`), `README.md`, `docs/`
+
+**Checks**, all VERIFIED, with prepared replies instead of a model (MOCKED)
+
+| Check | Result |
+|---|---|
+| `uv run pytest` | 1032 passed |
+| `uv run pytest -m crash` | 2 passed |
+| The whole path in the real sandbox, with gVisor and with plain Docker | Passed in both |
+| `uv run ruff check .` | Clean |
+| 45 safeguards switched off or altered in a copy, one at a time | 42 noticed. Tests were added for the other 3, which are now noticed too |
+| 400,000 random changes by the reviewer, compared with a second method | No difference |
+
+- Only the two sandbox tests that go through the flow were run, because the sandbox itself did not change.
+- **UNVERIFIED:** whether a real model understands the questions, copies the old text exactly, or fixes anything.
+
+**Review findings** (separate subagent, one round): 1 high, 4 medium, 9 low, and 28 changes that no test noticed
+
+- High: the command failed every time when it was started inside the project, and left its data there. It now refuses that before it writes anything.
+- Medium, all fixed:
+  - Trouble with the model for short tasks ended the whole bug. The main model now takes over.
+  - A run that crashed at the very beginning could not go on.
+  - The report said that a test does not show the bug when only one of its boxes was stopped.
+  - A report saved as UTF-16 was sent as garbage.
+- Low: fixed, except for the points under Known limits.
+- The fixes after the review were tested, but not reviewed again.
+
+**Known limits**
+
+- A hidden instruction in a report or in code can still influence a model. It cannot change what the gate decides.
+- After a restart, JANUS no longer knows that a reply was cut off, so one request may be wasted.
+- In a file with mixed line ends, the changed part gets the line ends that most of the file uses.
+- The first comparison of a very large rewritten file can take about 20 seconds.
+- The size of a question is counted in characters and bytes. The real number of tokens is unknown.
+
+---
+
 ## T2.2: Pick the code a model gets to see
 
 **Date:** 2026-12-31 (UTC+05:30)
