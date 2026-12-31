@@ -309,12 +309,12 @@ def test_a_call_always_comes_back(first, again, monkeypatch):
         service = threading.Thread(target=serve, daemon=True)
         service.start()
         url = f"http://127.0.0.1:{server.getsockname()[1]}/"
-        model = llm.Model(**vars(llm.load("glm", KEYS)) | {"url": url, "seconds": 0.5})
+        model = llm.Model(**vars(llm.load("glm", KEYS)) | {"url": url, "seconds": 2})
         began = time.monotonic()
         try:
             with pytest.raises(AskError, match="too long|no answer"):
                 Client(model, pace=llm.Pace()).ask("s", "q")
-            assert time.monotonic() - began < 2
+            assert time.monotonic() - began < 6
             time.sleep(0.2)  # a second request would show up now
             assert len(connections) == 1
         finally:  # leave nothing running that could disturb another test

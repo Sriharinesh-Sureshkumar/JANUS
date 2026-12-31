@@ -12,7 +12,26 @@ Updated 2026-12-31.
 - `src/janus_agents/gate.py`: the verification gate
 - `src/janus_agents/harness.py`: runs pytest inside the box and reports each result
 - `src/janus_agents/flow.py`: takes one bug from step to step
+- `src/janus_agents/context.py`: picks the code a model gets to see for a bug
 - `src/janus_agents/llm.py`: asks a model one question. The models are listed in `llm.toml`
+
+### Picking the code for a model
+
+`pick(files, report)` compares the words of the report with the words of each file. No model is asked.
+
+| Clue | Weight |
+|---|---|
+| The report names the file, such as in a traceback | Strongest, most of all for the last place named |
+| The file defines a function or class the report names, such as `save_case` | Strong |
+| The file shares words with the report | Rare words count more than words that are everywhere |
+| A good match imports the file | A little |
+| It is a test file | Counts less, because a fix may not change it |
+
+- At most 60,000 characters of code are shown, about 15,000 tokens. The best code file gets up to half, and more if nothing else needs it.
+- A large file is shown in pieces, with a note where lines are missing. `whole` says whether a file is complete.
+- `left_out` lists what matched but is not shown. `unreadable` lists code that is too large or not UTF-8. Both can be long, so whoever builds a question must limit them.
+- The text shown is for reading only. Line ends are unified, so it must never be written back as a file.
+- Numbers such as error codes are not compared, because most numbers in a report are line numbers or dates.
 
 ### Asking a model
 

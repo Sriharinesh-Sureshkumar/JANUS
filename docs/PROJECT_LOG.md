@@ -4,6 +4,54 @@ Newest entry first. Labels: VERIFIED (run, output seen), UNVERIFIED, MOCKED, PLA
 
 ---
 
+## T2.2: Pick the code a model gets to see
+
+**Date:** 2026-12-31 (UTC+05:30)
+
+**What was done**
+
+- `context.py` picks the files that match a bug report best, up to a size limit, without a model (D-016).
+- Small files are shown whole, large ones in pieces.
+- The connection tests of T2.1 got more time (2 seconds instead of 0.5), because they failed when the PC was very busy. What they check did not change.
+
+**Files changed:** `src/janus_agents/context.py`, `tests/test_context.py`, `tests/test_llm.py`, `README.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`, `docs/PROJECT_LOG.md`
+
+**Checks**, all VERIFIED
+
+| Check | Result |
+|---|---|
+| `uv run pytest` | 928 passed |
+| `uv run ruff check .` | Clean |
+| Demo bug, reported in 4 ways | The right file was shown each time. The project is small, so this says little |
+| 42 reports by the reviewer about installed libraries, right file decided first | Shown in 42, in first place in 33. Before the fixes: 41 and 30 |
+| 15 new reports by the reviewer after the first fixes | Shown in 15, in first place in 11 |
+| 17 safeguards of the last version switched off in a copy, one at a time | 16 noticed. The other one only matters for rare ties |
+
+- The two rows with the reviewer's reports were measured by the reviewer, before the fixes of round 2.
+- Libraries contain almost no tests or documents, so real repositories are probably harder. UNVERIFIED until T2.4.
+
+**Review findings** (separate subagent, two rounds)
+
+- Round 1: 3 high, 7 medium, 10 low.
+  - High: a small hostile project could use up the memory. Fixed.
+  - High: tracebacks from an installed copy did not lead to the files of a `src/` project. Fixed.
+  - High: the text shown cannot safely become the new contents of a file. Not solved here. It needs a decision before T2.3.
+  - The medium and low ones were fixed, except for the points under Known limits.
+- Round 2: 5 medium and 4 low, brought in by the rewrite. All medium ones were fixed: a file could shrink or become empty, names starting with `_` were not recognised, one of many files with the same name could be confused, a folder named `python3` was misunderstood, and many line numbers took too long.
+- The fixes after round 2 were tested, but not reviewed again.
+
+**Known limits**
+
+- Numbers such as error codes are not compared.
+- Files that are not UTF-8 are listed, not shown.
+- The middle of a report over 50,000 characters is not read. The result says so.
+- A text file named in the report, such as a README, can still take up to a quarter of the space.
+- A very large project of 64 MB takes about half a minute.
+
+**Seen once:** 4 tests of the git guard failed while the PC was very busy, because Python itself did not start properly. They passed alone and in all later runs. If Python cannot start, the guard cannot block a command. The deny rules in `.claude/settings.json` are a second barrier.
+
+---
+
 ## T2.1: Client that asks the models
 
 **Date:** 2026-12-31 (UTC+05:30)

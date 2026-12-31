@@ -13,6 +13,7 @@ JANUS will be a multi-agent system that takes bug reports, proves each bug with 
 - A collection of good and fake fixes that shows what the gate accepts and refuses
 - A flow that takes one bug from step to step, with hard limits, and goes on where it was after a crash. The agents do not exist yet, so the tests use prepared answers
 - A client that asks free models on OpenRouter and Groq one question at a time. It has only been tested against a stand-in service, never a real model
+- A picker that chooses, without a model, which code of a project fits a bug report. It is a guess and can miss the right file
 - A guard that stops Claude Code running git or GitHub CLI commands in this project, with tests
 - Project records: [status](docs/STATUS.md), [log](docs/PROJECT_LOG.md), [decisions](docs/DECISIONS.md), [architecture](docs/ARCHITECTURE.md) and [scores](docs/SCORES.md)
 
