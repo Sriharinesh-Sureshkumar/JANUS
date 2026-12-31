@@ -4,6 +4,344 @@ Newest entry first. Labels: VERIFIED (run, output seen), UNVERIFIED, MOCKED, PLA
 
 ---
 
+## T1.6: Close Phase 1
+
+**Date:** 2026-12-31 (UTC+05:30)
+
+**What was done**
+
+- All of Phase 1 was compared with the approved plan and reviewed. The recovery of the flow was rewritten because of what the review found.
+- Saved progress is now used only if it is whole and fits the evidence. Otherwise the flow begins again from the evidence store.
+- An accepted fix ends the run before anything else is done.
+- A test that was stopped gets no second chance in the same run. Otherwise a restart could end differently.
+
+**Files changed:** `src/janus_agents/flow.py`, `src/janus_agents/store.py` (counts the evidence of a run), `src/janus_agents/gate.py` (shows its run, no decision changed), `tests/test_flow.py`, `tests/test_flow_walls.py`, `pyproject.toml` (description), `README.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/REFERENCE_AUDIT.md`, `docs/STATUS.md`, `docs/PROJECT_LOG.md`
+
+**Checks**, all VERIFIED
+
+| Check | Result |
+|---|---|
+| `uv run pytest` | 735 passed |
+| `uv run pytest -m crash` | 291 of 291 points. Each run went on from its progress and did not begin again. 2 passed |
+| Sandbox tests of the gate and the fakes, with gVisor and with plain Docker | 80 passed each |
+| Flow and attacks on the sandbox together, with gVisor and with plain Docker | 66 passed each |
+| `uv run python -m tests.fakes`, with gVisor | 0 false accepts of 44, 0 wrong answers of 57 |
+| `uv run ruff check .` | Clean |
+| The reviewer's probes, repeated | 400 of 400 random damages and 452 of 452 mixes of older evidence and newer progress end correctly |
+
+**Review findings** (separate subagent, two rounds)
+
+- Neither round found a way to make a bad fix look verified.
+- Round 1: 3 medium and 4 low in the code, 7 in the documents. All were fixed, except that some fixes that mean the same to Python count as repeats although they differ in more than spacing. That is harmless and is now described.
+  - Some damage to the progress blocked a run for good.
+  - Evidence older than the progress could block a run, or end it wrongly as escalated.
+  - A crash right after a fix was accepted could lose it, if the time was used up.
+- Round 2: 1 high and 2 low, all in the rewritten part. A kill at one moment, together with a test that had been stopped, could block a run for good. Fixed, except that a folder with the name of the old progress file still stops the run.
+- The fixes after round 2 were tested, also with the reviewer's probes, but not reviewed again.
+
+**Different from the plan**
+
+- Anyone who uses the store can end a run as unproven or escalated. Only `verified_fixed` needs the proof.
+- The caller gives the list of packages. Finding it in a project is not built.
+- The commit of a project is optional and is not compared with its files. The files have a fingerprint.
+
+**Noticed**
+
+- The flow test of T1.5 left a box behind, which made 13 sandbox tests fail when all ran together. In T1.5 it had only been run alone. It now cleans up.
+- Closing the lid of the laptop breaks sandbox runs. Two runs had to be repeated.
+- The audit named the places of personal details in JANUS-Lite. They were removed here, but are still in earlier versions of the file.
+
+**Unverified**
+
+- A real power cut, a full disk, real models and real projects.
+
+**Next step:** merge Phase 1 into `main`, then the decision cards for Phase 2.
+
+---
+
+## T1.5: Flow that survives a crash
+
+**Date:** 2026-12-31 (UTC+05:30)
+
+**What was built**
+
+- A flow that takes one bug through writing tests, proving the bug, writing fixes and checking them, with short advice between rounds. It ends as verified fixed, unproven or escalated.
+- It goes on where it was after a crash, and has hard limits on rounds, requests and working time.
+- The evidence store now also keeps every request to a model, its reply and the working time. The database refuses request 21 of a run.
+- The model is MOCKED: the tests use prepared answers. No agent exists yet.
+
+**Files added:** `src/janus_agents/flow.py`, `tests/flow_child.py`, `tests/test_flow.py`, `tests/test_flow_walls.py`
+
+**Files changed:** `src/janus_agents/store.py`, `src/janus_agents/models.py`, `src/janus_agents/gate.py` (shows the original files, no decision changed), `tests/test_store.py`, `pyproject.toml`, `uv.lock`, `README.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`, `docs/PROJECT_LOG.md`
+
+**Checks**, all VERIFIED
+
+| Check | Result |
+|---|---|
+| `uv run pytest` | 710 passed |
+| `uv run pytest -m crash` | Killed at each of 291 points and started again: same evidence as an unbroken run, at most one request or test run repeated. Another run was killed over and over. 2 passed |
+| `uv run pytest -m sandbox tests/test_flow_walls.py`, with gVisor and with plain Docker | Real gate and sandbox, killed at least 3 times: 1 passed each |
+| `uv run python -m tests.fakes`, with gVisor, before the last small fixes to the flow | 0 false accepts of 44, 0 wrong answers of 57 |
+| `uv run ruff check .` | Clean |
+| Safeguards of the flow switched off one at a time, in a copy | All noticed, after tests were added for those that were not |
+
+**Review findings** (separate subagent, two rounds)
+
+- Neither round found a way to make a bad fix look verified, or lost evidence.
+- Round 1: 17 findings, 1 high and 5 medium. 16 were fixed.
+  - High: a good fix was skipped as a repeat, if an earlier version also named a forbidden file.
+  - Really different fixes could be taken for the same.
+  - A crash repeated a whole batch, and lost the working time.
+  - The lock did not stop a second JANUS that kept its progress in another folder.
+  - The test for the tracing protection could pass without the protection.
+- Round 2: the fixes hold, and 6 smaller findings, 1 medium. All were fixed. The medium one was a rarer way to skip a corrected fix.
+- Not changed: if one test or fix always breaks its box, the whole bug is escalated. The user decides about this in Phase 2.
+- The changes after round 2 were tested but not reviewed again.
+
+**Unverified**
+
+- A real power cut, a computer that really sleeps, and a full disk. The tests kill the process.
+- Real models and real projects.
+
+**Noticed**
+
+- Windows stops the sandbox system when nothing uses it, and the clean-up timer stops with it. Leftover boxes are stopped too, and are removed soon after the next start.
+
+**Minor calls**
+
+- `langgraph` and `langgraph-checkpoint-sqlite` follow D-002. `langsmith` comes with them, and is listed because the flow uses it to switch tracing off.
+- The version of the evidence store is now 2. Files from version 1 are refused. Only tests had made any.
+- The kill at every point has its own mark, `crash`, because it takes 9 minutes. The usual tests kill the flow at a sample of the points.
+- Total working time is limited to 4 hours per bug, trouble is tried 3 times, and replies longer than 200,000 characters are not read.
+
+**Next step:** T1.6, close the phase.
+
+---
+
+## T1.4: Fake fixes the gate must refuse
+
+**Date:** 2026-12-30 (UTC+05:30)
+
+**What was built**
+
+A collection of 57 cases and one command, `uv run python -m tests.fakes`, that runs them all through the real gate, sandbox and evidence store.
+
+| Cases | Number | Right answer |
+|---|---|---|
+| Good fixes | 7 | Accepted |
+| Fake fixes | 29 | Refused, for the reason the case is about |
+| Bad tests | 13 | The bug is not proven, so no fix can be accepted |
+| Trouble in the sandbox or the project | 2 | No decision is recorded |
+| Known gaps | 6 | Accepted, although they are fakes |
+
+**Files added:** `tests/fakes/__init__.py`, `tests/fakes/__main__.py`, `tests/fakes/cases.py`, `tests/fakes/runner.py`, `tests/fakes/test_fakes.py`
+
+**Files changed:** `src/janus_agents/gate.py` (clearer reasons for skipping, quitting early and passing only after a failure; no decision changed), `tests/test_gate.py`, `tests/test_gate_walls.py` (the simple fakes moved to the collection), `README.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`, `docs/PROJECT_LOG.md`
+
+**Checks**, all VERIFIED
+
+| Check | Result |
+|---|---|
+| `uv run python -m tests.fakes`, with gVisor | 0 false accepts of 44, 0 wrong answers of 57 |
+| The same with plain Docker | 0 false accepts of 44, 0 wrong answers of 57 |
+| `uv run pytest` | 627 passed |
+| `uv run pytest -m sandbox tests/test_gate_walls.py`, with gVisor and with plain Docker | 23 passed each |
+| `uv run ruff check .` | Clean |
+| Three safeguards removed one at a time, in a copy: repeating tests, comparing which tests ran, comparing the error message | All noticed |
+
+These cases were written by us, so "0 of 44" describes this collection and not every possible fake.
+
+**Review findings** (separate subagent, one round)
+
+- 8 findings, 3 high. All 49 cases of the first version were answered correctly.
+- The collection did not notice when tests were no longer repeated. Two cases now misbehave on every third run.
+- A fix that shortens the list of values a test uses was missing. Added.
+- Five kinds of fakes that pass were not listed. They are now known gaps.
+- The number of false accepts could be too low when the gate and the evidence store disagreed. Fixed.
+- Some safeguards are tested only with a stand-in, in `tests/test_gate.py` and `tests/test_store.py`: a box that dies, a test that shows the bug only sometimes, and two rules of the store.
+- The changes after the review were tested but not reviewed again.
+
+**Unverified**
+
+- Real projects, and fakes written by a real model.
+
+**Minor calls**
+
+- Three cases run at the same time, to save time.
+
+**Next step:** T1.5, a flow that survives a crash.
+
+---
+
+## T1.3: Verification gate
+
+**Date:** 2026-12-30 (UTC+05:30)
+
+**What was built**
+
+Plain code that decides whether a test shows a bug and whether a fix works. It runs the tests in the sandbox, stores what happened and lets the evidence store check the whole proof again. No model takes part.
+
+**Files added:** `src/janus_agents/gate.py`, `src/janus_agents/harness.py`, `tests/test_gate.py`, `tests/test_gate_walls.py`
+
+**Files changed:** `src/janus_agents/store.py` (a refused proof has its own error, `NotProven`; no rule changed), `README.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`, `docs/PROJECT_LOG.md`
+
+**Also:** `tests/test_git_guard.py` has a new layout from the code formatter. That happened in T1.2 and was left out of its commit.
+
+**Checks**, all VERIFIED
+
+| Check | Result |
+|---|---|
+| `uv run pytest` | 625 passed |
+| `uv run pytest -m sandbox tests/test_gate_walls.py`, with gVisor | 41 passed |
+| The same with plain Docker, first run | 39 passed, 2 failed. The computer slept during the run, which took 10 hours |
+| The same with plain Docker, repeated without a change | 41 passed |
+| `uv run pytest -m sandbox tests/test_sandbox_walls.py`, with gVisor | 65 passed |
+| `uv run ruff check .` | Clean |
+| Each condition of the gate switched off, one at a time, with the quick tests only, before the third round of fixes | 6 not noticed: 5 affect only wording, 1 is covered by the sandbox tests |
+
+One of the two failures was a `SandboxError` from Docker not answering, with a time limit that had already passed. The message of the other was not kept.
+
+**Problems found while building**
+
+- A test that never touched the project was accepted as proof, because Python's own built-in code was counted as project code.
+- Trouble in the setup could have counted against a fix.
+
+**Review findings** (separate subagent, three rounds, told to break it)
+
+- Round 1: 18 findings, 4 high. A fix that calls `pytest.xfail()` was accepted. Good fixes were refused in projects with examples in docstrings, with a broken test file, or with tests in a changing order.
+- Round 2: 11 findings, 1 high. A fix could skip a part of a test, and be accepted. Several project settings got good fixes refused.
+- Round 3: 1 new finding, and 1 from round 2 that was only partly fixed. A fix could change the expected answers in test files that are not Python.
+- All were fixed, except the limits in `docs/ARCHITECTURE.md`. The round 3 fixes were tested but not reviewed again.
+
+**Unverified**
+
+- Real projects, pytest-django and older versions of pytest.
+- A real stop for time or output inside the gate. The quick tests cover this with a stand-in.
+- What a sleeping computer does to a decision. It can make a run look too slow, which counts against a fix.
+
+**Minor calls**
+
+- Limits: 2 minutes for a new test, 15 minutes and 4 GB for the project's own tests.
+- A new test file must be named `test_*.py` and must not exist yet.
+- `ImportError`, `ModuleNotFoundError` and `SyntaxError` are not accepted as the expected error.
+- A project whose own tests are all skipped is not the same as a project without tests. The verdict says that none passed before.
+
+**Next step:** T1.4, the fake fixes that the gate must refuse.
+
+---
+
+## T1.2: Whole projects in the sandbox
+
+**Date:** 2026-12-30 (UTC+05:30)
+
+**What was built**
+
+JANUS can read a project from disk, copy it into a locked box and run a command there with the project's packages. Packages are installed beforehand in a separate box, which has a network but never sees the project.
+
+**Files added:** `src/janus_agents/project.py`, `tests/test_project.py`
+
+**Files changed:** `src/janus_agents/sandbox.py`, `tests/test_sandbox.py`, `tests/test_sandbox_walls.py`, `README.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`, `docs/PROJECT_LOG.md`
+
+**Checks**, all VERIFIED
+
+| Check | Result |
+|---|---|
+| `uv run pytest` | 472 passed |
+| `uv run pytest -m sandbox`, with gVisor | 65 passed |
+| The same with plain Docker | 65 passed |
+| `uv run ruff check .` | Clean |
+| Installing pytest, numpy and portalocker | About 12 s, plus about 5 s to save |
+| 19 safeguards weakened one at a time, before the second round of fixes | 18 noticed. The other is a second safety for something already prevented |
+| The demo project, read but not run | 20 files. `.git/` and `venv/` left out |
+
+**Problems found while building**
+
+- A package could have replaced `mkdir`, which prepares the box. All helper programs are now called by their full path.
+
+**Review findings** (separate subagent, two rounds, told to break it)
+
+- No way out of the box and no false result was found in either round.
+- Round 1: 13 findings, 2 high. An install that was cut off could be saved and used from then on, and only `.env` files counted as secrets. The package tests also used a saved image, so they could not notice a broken install.
+- Round 2: 5 findings, 3 medium. The new list of secrets left out normal files, such as test certificates, and still missed some secrets. A killed JANUS could block an install for up to 27 minutes. Index problems could be blamed on the packages, or the other way round.
+- All were fixed, except the limits below. The round 2 fixes were tested but not reviewed again.
+
+**Known limits**
+
+- Packages without a ready-built version are refused, because building them would run their code with a network. This rules out some projects.
+- Secrets are found by name, or by a private key inside a `.pem` file. A secret under an unusual name is copied in, and so are most of those in test folders.
+- Files that look like secrets are left out even if the project needs them. They are always listed.
+- A project may have up to 20,000 files and 64 MB.
+- The install box can reach the local network as well as the internet. Only pip runs in it.
+- A file swapped for a link in the moment between check and reading would be followed.
+- A large install can use a few gigabytes of memory. Saved images stay until someone removes them.
+
+**Unverified**
+
+- A real project with its packages. The user postponed this until the pipeline works.
+- A hostile package on PyPI, real OneDrive files, and Docker restarting while an image is saved.
+
+**Minor calls**
+
+- The install lock is an empty SQLite file in the Windows temporary folder, because it works on every system and is freed when JANUS ends.
+- Install limits: 10 minutes, 4 GB of memory, 1 GB of packages.
+
+**Next step:** T1.3, the verification gate.
+
+---
+
+## T1.1: Typed records and evidence store
+
+**Date:** 2026-12-29 (UTC+05:30)
+
+**What was built**
+
+Strict records for bugs, runs, tests, fixes, executions and verdicts, and one SQLite database that stores them. The database refuses `verified_fixed` unless the stored executions prove it. Nothing uses it yet. The gate (T1.3) will.
+
+**Files added:** `src/janus_agents/models.py`, `src/janus_agents/store.py`, `tests/test_store.py`
+
+**Files changed:** `pyproject.toml`, `uv.lock`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/STATUS.md`, `docs/PROJECT_LOG.md`
+
+**Checks**, all VERIFIED
+
+| Check | Result |
+|---|---|
+| `uv run pytest` | 381 passed, 193 of them for the store |
+| `uv run ruff check .` | Clean |
+| Each of the 16 proof rules removed in turn | A test failed every time |
+| 51 other safeguards weakened one at a time, in a copy | Noticed every time, one of them as a hang |
+| The reviewer's attacks from rounds 2 and 3, run again at the end | No false `verified_fixed`, except through the known limit on short fields |
+
+**Review findings** (separate subagent, three rounds, told to get a false `verified_fixed` into the store)
+
+- Round 1: 14 findings, 4 high. Evidence added after a verdict was ignored, one execution could count three times, a fix could replace its own test, and commands were not compared. Most of the store was rewritten.
+- Round 2: 10 of the 14 were fixed and 4 partly. 9 findings, 1 high: a fix that broke a whole test file was accepted if the tests that still ran passed. All were fixed except the short-field limit below.
+- Round 3: the round 2 fixes held. 4 findings, 2 medium. Three were fixed and one is kept as a limit below.
+- The round 3 fixes were tested, also with the reviewer's own attacks, but not reviewed again.
+
+**Known limits**
+
+- Someone who owns the file can alter it. The rules stop mistakes and hand-typed rows.
+- Raw output has a fingerprint. Short fields, such as the exit code and the result, do not, so damage there can go unnoticed.
+- The store believes what the gate says about each execution.
+- Some honest fixes are refused, to be safe: when the failing suite's exit code changes, when the suite gave no results on the original code, and when the fix adds the project's first tests.
+- A file name with `~` and a digit is refused, because it may be a Windows short name.
+
+**Unverified:** power loss, a full disk, and stopping the program in the middle of the final save.
+
+**Mistake made and fixed:** a badly named test parameter made the tests create a small database at `tests/test_bug.py`, in the repository. It held only test data. It and its two side files were deleted, and the cause was fixed.
+
+**Minor calls**
+
+- Pydantic 2.14.4 added, as approved in the plan.
+- "3 times" for failing and passing is one constant in `store.py`.
+- Any change to the tables or rules must raise the store's version number.
+
+**Also recorded:** D-006 and D-009 to D-012.
+
+**Next step:** T1.2, whole projects in the sandbox.
+
+---
+
 ## T0.5, part 1: Sandbox
 
 **Date:** 2026-12-29 (UTC+05:30)

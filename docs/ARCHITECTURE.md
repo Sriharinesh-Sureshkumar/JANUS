@@ -1,11 +1,17 @@
 # Architecture
 
-Updated 2026-12-29.
+Updated 2026-12-31.
 
 ## What exists
 
-- `src/janus_agents/sandbox.py`: runs one untrusted command in a throwaway container
+- `src/janus_agents/sandbox.py`: runs one untrusted command in a throwaway container, with a project's files and packages if needed
+- `src/janus_agents/project.py`: reads an untrusted project from disk
 - `sandbox/`: creates the WSL system the containers run in
+- `src/janus_agents/models.py`: strict records. Unknown fields and wrong types are refused
+- `src/janus_agents/store.py`: the evidence store
+- `src/janus_agents/gate.py`: the verification gate
+- `src/janus_agents/harness.py`: runs pytest inside the box and reports each result
+- `src/janus_agents/flow.py`: takes one bug from step to step
 
 ### The sandbox
 
@@ -23,7 +29,134 @@ flowchart LR
 - A `SandboxError` means the sandbox failed, so nothing is known about the command.
 - gVisor is on by default. Plain Docker is the backup, and every `Result` records which one was used.
 - The output is untrusted. A program can print a fake success and choose its own exit code.
-- PLANNED: copying a project into the box, and installing its packages. Files in `/tmp` cannot be started as programs, which packages with compiled parts may need.
+
+### Running a whole project
+
+```mermaid
+flowchart LR
+    F[Project folder on Windows] -- "files, no links or secrets" --> J[JANUS]
+    L["Package list, checked"] --> I["Install box: network, no project code"]
+    I --> M["Image with the packages, named by its fingerprint"]
+    J -- "files through standard input" --> B["Test box: no network"]
+    M --> B
+```
+
+- **The caller gives the package list.** Reading it from a project is not built yet.
+- **Two boxes.** The install box has network access but never sees the project. The test box sees the project but has no network.
+- **The package list is untrusted.** Only names, versions and simple conditions are accepted, always from PyPI.
+- **Only ready-built packages.** Building one would run its code with network access. A project that needs such a package cannot be tested yet.
+- **The same list gives the same image**, even after newer versions come out.
+- Whatever is left out of the project is listed: links, virtual environments, empty folders and files that usually hold secrets. Secrets are found mostly by name, so one under an unusual name is not noticed.
+- A copy or an install that arrives only in part is an error, never a result.
+- Files in `/tmp` cannot be started as programs. Packages are not affected, because they are part of the image. Python files run as usual.
+
+### The evidence store
+
+One SQLite file that is only ever added to. The database itself enforces the rules, so a mistake in JANUS cannot record a false success.
+
+```mermaid
+flowchart LR
+    B[Bug] --> R[Run]
+    R --> P["Tests and fixes that were proposed"]
+    R --> Q["Requests to a model, their replies, and the working time"]
+    P --> E["Executions: raw output and result"]
+    E --> V["Verdict on one fix"]
+    V --> O["Outcome: verified fixed, unproven or escalated"]
+```
+
+A run can end as `verified_fixed` only if the stored executions show all of this:
+
+- Each proving test failed 3 times on the original code, for the expected reason, and passed 3 times on this exact fix.
+- No proving test was left out, and the fix does not change one. A test that only sometimes showed the bug must also pass 3 times.
+- Each of the project's own tests that ran before also ran after, with no new failures. A suite that fails must fail with the same exit code as before. If the project has no tests, that is recorded.
+- The commands, the image and the sandbox type stayed the same.
+
+This is checked when the verdict is saved, and again when the run ends.
+
+- A run gets at most 20 requests to a model. Each is counted before it is sent, so a crash cannot hide one.
+
+- A run without an outcome is incomplete.
+- Raw output is stored as bytes with a fingerprint, so damage is noticed.
+- **Limit:** these rules stop mistakes and hand-typed rows. Someone who owns the file can still alter it.
+- **Limit:** the store trusts what the gate says about each execution, such as whether a test failed for the expected reason.
+- Anyone who uses the store can end a run as unproven or escalated. Only `verified_fixed` needs the proof.
+- **Limit:** the commit of the project is optional and is not compared with the files. The files themselves have a fingerprint, which the gate checks.
+- **Limit:** raw output has a fingerprint, but short fields such as the exit code do not.
+
+### The verification gate
+
+Plain code, no model. It decides whether a test shows the bug and whether a fix works.
+
+```mermaid
+flowchart TD
+    T[New test] --> B{"Fails 3 times on the original code, as expected?"}
+    B -- no --> N[Does not show the bug, with the reason]
+    B -- yes --> F[Fix]
+    F --> P{"Touches tests, test settings or package lists?"}
+    P -- yes --> R[Refused, with the reason]
+    P -- no --> A{"The same test passes 3 times on the fixed copy?"}
+    A -- no --> R
+    A -- yes --> S{"The project's own tests: nothing worse?"}
+    S -- no --> R
+    S -- yes --> E[(Evidence store checks the whole proof again)]
+    E --> V[Accepted]
+```
+
+- **The output of the tests is not trusted.** The harness reports each test separately from what the tests print. If the report is missing, unfinished or damaged, it is never a pass.
+- **A test shows the bug** only if it fails with the expected error while a function of the project ran. A bad import or a failed preparation does not count.
+- **Skipping is not passing.** The same goes for a test that is expected to fail, or that needed several tries.
+- **Trouble is not a refusal.** If the sandbox breaks, the gate raises an error and records nothing about the fix, so the step can be repeated.
+- **A decision about a fix is final** within a run.
+- The project's test settings stay in force, except those that choose tests, spread them over processes or demand a coverage level.
+
+**Limits**
+
+- **Accepted does not mean ready to merge.** These fakes pass, and only more tests, the Reviewer or the user can catch them:
+  - a fix that handles only the tested input, or returns something that equals everything
+  - a fix that behaves well only while it is tested
+  - a fix that breaks a feature without tests
+  - a fix for a test that expects the wrong thing
+  - code that attacks pytest from inside its own process and hides that it does
+- A fix can change an example in a docstring, even if the project runs those as tests.
+- Bugs that show only while a file is loaded, or only in another process, cannot be proven.
+- Projects that must be installed as a package before they can be imported cannot be checked yet.
+- Files that are named like tests, such as `ab_test.py`, cannot be fixed.
+- If one of the project's own tests fails at random, a good fix can be refused. So can a run that loses time because the computer slept.
+- A test that is expected to fail, and is set to complain when it passes, gets the fix refused.
+
+**Proof:** `uv run python -m tests.fakes` runs every good fix, fake fix and bad test through the real gate, sandbox and evidence store. It counts false accepts and shows the known gaps. It takes about 5 minutes.
+
+### The flow
+
+LangGraph decides what comes next and saves the progress after each step. The gate decides what is proven, and the store checks it, so a mistake in the flow cannot make a bad fix look verified.
+
+```mermaid
+flowchart TD
+    T["Write tests: up to 4"] --> P{"Gate: does one show the bug?"}
+    P -- "no, up to 3 rounds" --> T
+    P -- "no rounds left" --> U[Unproven]
+    P -- yes --> F["Write fixes: up to 3"]
+    F --> C{"Gate: does one work? Tried in order"}
+    C -- "no, up to 3 rounds" --> X[Short advice]
+    X --> F
+    C -- "no rounds left" --> E[Escalated]
+    C -- yes --> V[Verified fixed]
+```
+
+- **The agents are not built yet.** Whoever starts the flow passes a function that answers for them.
+- **After a crash, start it again in the same way.** Stored replies, test runs and decisions are used again. At most the request, test run or step that was going on is repeated.
+- **The evidence is the truth, the saved progress is only a shortcut.** The progress has a fingerprint and notes how much evidence there was. If it is lost, damaged or newer than the evidence, the flow begins again and uses everything in the evidence store. A test that was stopped, for example because it took too long, gets no second chance in the same run.
+- **Hard limits:** rounds, 20 requests and 4 hours of working time. When the computer sleeps, at most one minute of that counts.
+- **Trouble** with the sandbox or the model is tried 3 times, then the bug is escalated. It is never held against a fix.
+- **Replies are untrusted.** One that cannot be used costs a round and nothing else.
+- **A repeated fix is not checked again.** A repeat names the same files, and its Python code means the same to Python: spacing, comments, the kind of quotes and the like do not matter. Everything else is compared exactly.
+- **One JANUS per run.** The lock and the progress are files next to the evidence store.
+- LangGraph brings LangSmith, which can send data to an outside service. The flow switches that off.
+
+**Limits**
+
+- The time is checked between actions. One long check, or a model that never answers, can pass the limit. The function that asks the model must stop by itself.
+- If one test or fix always breaks its box, the whole bug is escalated, even if others are waiting.
 
 ### Development tool
 
@@ -31,34 +164,28 @@ flowchart LR
 
 ## PLANNED
 
-Nothing below is built. It records decisions D-002 to D-005 and may change in the full build plan.
+Of this, only the flow without its agents and the gate exist. It follows decisions D-002 to D-012 and the approved build plan.
 
 ```mermaid
 flowchart TD
-    A[Receive a report] --> B[Clean it up: model]
-    B --> M[Map the repo, find its test command]
-    N[Start a scan, no report needed] --> M
-    M -- reported bug --> T[Write a failing test: model]
-    M -- scan --> S[Scan for possible bugs]
-    S --> R[Rank candidates: model]
-    R --> T
-    T --> C{Fails for the right reason?}
-    C -- no, retry --> T
-    C -- yes --> F[Write a fix: model]
-    F --> G{Verification gate}
-    G -- rejected, retry --> F
-    G -- verified --> V[Independent review: model]
-    V --> H{User approves?}
-    H -- yes --> P[Open the pull request]
-    C -- out of tries --> E[Reject or escalate, with evidence]
-    G -- out of tries --> E
-    H -- no --> E
+    A[Report or scan] --> Q{Exact simple error?}
+    Q -- yes --> R1[Short report: place and correction]
+    Q -- no --> P[PULSE: up to 4 different failing tests]
+    P --> C{At least one fails for the right reason?}
+    C -- no, 3 rounds used --> U[Unproven: full report to the user]
+    C -- yes --> T[THRUST: up to 3 different fixes, most trusted first]
+    T --> G{Gate: try them in order}
+    G -- all fail --> X[Reviewer: short context on why]
+    X -- up to 2 more rounds --> T
+    X -- rounds used up --> U2[Escalate: full report to the user]
+    G -- one passes --> V[Reviewer: try to break it]
+    V -- proven with a failing test, once --> T
+    V -- only a doubt, or nothing --> H{User approves?}
+    H -- yes --> N[NOVA: open the pull request]
+    H -- no --> E[Closed, with the reason]
 ```
 
-- Steps marked "model" use an LLM. All other steps are plain code, except the user's approval.
-- The gate is plain code and the only part that can set `verified_fixed`.
-- LangGraph moves work between steps and saves progress in SQLite. Retry limits are set by our own code.
-- The evidence store holds raw results. Every record links to one bug ID and one run ID.
-- Not drawn: reviewing pull requests written by humans, and scoring. Both are planned.
-- Still open: what happens when the reviewer objects to a verified fix, and when an unproven bug is rejected rather than escalated. Both are due in the full build plan.
-- Which steps become agents is still open. See D-006 in [DECISIONS.md](DECISIONS.md).
+- PULSE, THRUST and the Reviewer are agents. Intake and RADAR's ranking are model calls. ORBIT, NOVA and the gate are plain code.
+- The gate is the only part that may decide a fix is verified.
+- The flow exists, but without the agents, the Reviewer's attack on a good fix, and the approval.
+- Not drawn: Intake, mapping the project, reviewing pull requests written by people, and scoring.

@@ -9,9 +9,13 @@ Entries are never deleted. A changed decision is marked superseded and linked to
 | D-003 | Which models | Nemotron 3 Ultra plus Qwen3.8-27B, free tiers | Decided, to be confirmed by a test in Phase 2 |
 | D-004 | How to handle free limits | Never pay | Decided |
 | D-005 | What jobs JANUS needs | 13 jobs, 5 of them using a model | Decided |
-| D-006 | Which jobs become agents | | Open, due in the full build plan |
+| D-006 | Which jobs become agents | PULSE, THRUST and the Reviewer | Decided |
 | D-007 | Where untrusted code runs | Rootless Docker in its own WSL Ubuntu, on D: | Decided |
 | D-008 | Is gVisor on by default | Yes, with plain Docker as backup | Decided |
+| D-009 | What happens when a fix fails or the Reviewer objects | Short context for THRUST, no repeated paths, most trusted fix first | Decided |
+| D-010 | What happens to unproven bugs | All of them come to the user, with a report | Decided |
+| D-011 | Where evidence is stored | One SQLite database | Decided |
+| D-012 | What happens to simple typos and errors | A direct report, without the agents | Decided |
 
 In chat, D-004 was called D-003b, and D-005 and D-006 were both discussed as D-004.
 
@@ -54,6 +58,7 @@ Second round:
 **User's reason:** wants to use a framework.
 **Conditions we attached:** LangGraph only controls the flow. The gate and evidence store stay plain code. We set our own retry caps, because its default limit is 10,007 steps. Every step must be safe to run twice.
 **Would reopen it:** a crash test in Phase 1 shows that resume is unreliable.
+**Result of that test (2026-12-31):** resume works after a kill at every tested point. LangGraph itself cannot go on from damaged progress, so our code notices that and begins again from the evidence store. The choice stays.
 
 ## D-003: Which models?
 
@@ -140,7 +145,28 @@ Second round, on the job list:
 
 ## D-006: Which jobs become agents?
 
-**Open.** To be decided in the full build plan, after the reference audit. Proposed rule: a job becomes an agent only if it needs its own context, permissions or retry loop.
+Date: 2026-12-29
+
+A job becomes an agent only if it needs its own context, permissions or retry loop.
+
+- **A: Three agents.** PULSE, THRUST and the Reviewer. The rest is plain code or single model calls. Fewest requests, but fewer agents than the original design.
+- **B: Five agents.** Every job that uses a model, so Intake and RADAR too. More prompts and requests.
+- **C: Seven agents.** Adds ORBIT and NOVA. Matches the original story, but neither needs a model. Most requests.
+
+**Recommended:** A.
+**User's choice:** matches A.
+
+| Part | Built as |
+|---|---|
+| Intake | One model call |
+| ORBIT | Code |
+| RADAR | Code and model calls |
+| PULSE | Agent. Writes several different failing tests, up to 4 |
+| THRUST | Agent. Writes several fixes, up to 3 per request |
+| Reviewer | Agent |
+| NOVA | Code |
+
+**User's reason:** not given.
 
 ## D-007: Where does untrusted code run?
 
@@ -174,3 +200,59 @@ gVisor stands between the code and the Linux kernel. All 40 attack tests pass wi
 **User's reason:** not given.
 **Would reopen it:** many real projects fail under gVisor in Phase 2. Then B.
 **Not built yet:** the rule that switches a project to plain Docker. For now the caller chooses, and every result records which one was used.
+
+## D-009: What happens when a fix fails, or the Reviewer objects?
+
+Date: 2026-12-29
+
+- **A: Proof reopens the fix, doubts go to the user.** A wrong opinion cannot block a good fix. Costs a few more requests.
+- **B: Every objection goes to the user.** Simplest and safest, but long runs cannot finish alone.
+- **C: Objections are only notes.** Cheapest, but a proven problem could still ship.
+
+**Recommended:** A.
+**User's choice:** the user set these rules:
+
+- When a fix fails, the Reviewer gives THRUST enough context to solve it, not a report.
+- THRUST may not take the same path again, or any earlier one.
+- The fix that THRUST trusts most is tried first.
+- The final report lists all of these decisions.
+
+**From A, through the approved plan:** an objection proven by a failing test reopens the fix once. A doubt is shown to the user at approval.
+**Limits in the plan:** PULSE gets 3 rounds. THRUST gets up to 2 more rounds after the first. Code refuses a fix that matches an earlier one, ignoring spacing and comments. Each bug stops at 20 model requests.
+**Note:** THRUST's trust only sets the order. It never counts as proof.
+
+## D-010: What happens to bugs that cannot be proven?
+
+Date: 2026-12-29
+
+- **A: It depends on who found the bug.** JANUS's own guesses are dropped, reports from people go to the user.
+- **B: Always to the user.** Nothing gets lost, but scans could send many false alarms.
+- **C: Always reject.** Simple, but real bugs that are hard to reproduce are thrown away.
+
+**Recommended:** A.
+**User's choice:** B. Bugs reported by people and bugs found by JANUS both come to the user, with the findings, the tries and the results.
+**Agreed detail:** bugs JANUS found itself come as one list per scan.
+
+## D-011: Where is evidence stored?
+
+Date: 2026-12-29
+
+- **A: One SQLite database.** Rules are enforced by the database. No server.
+- **B: SQLite, with raw output in files.** Easy to open, but the two can get out of step after a crash.
+- **C: JSON files.** Easy to read, no enforced rules.
+
+**Recommended:** A.
+**User's choice:** A, by approving the build plan, after asking whether it handles every kind of repository and free deployment.
+**Why it is enough:** it stores JANUS's records, not the target project, so the kind of repository does not matter. JANUS runs on one machine at a time.
+**Would reopen it:** JANUS has to run on several machines at once.
+
+## D-012: What happens to simple typos and errors?
+
+Date: 2026-12-29
+
+**The user's own idea:** simple errors skip the agents and go straight into a report with the place and the correction.
+**Rules in the approved plan:**
+
+- Only what a tool detects exactly, such as a syntax error or an undefined name.
+- Code picks the path, never a model. If there is any doubt, the bug takes the full path.
+- The label is "suggested, not verified", because no test proved it.
