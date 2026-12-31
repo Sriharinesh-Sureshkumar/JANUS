@@ -1,0 +1,46 @@
+# Known bugs with a known fix, to try out JANUS (D-013, D-018).
+#
+# Each project is pinned to the version just before its bug was fixed. files_sha is the
+# fingerprint of all its files, and fixed_sha the same after the real fix, so any other
+# version is noticed. The tests need "imports" and "packages". "fix" is the pull request
+# with the real fix. No model gets to see it, nor hidden.py.
+
+[demo]
+repository = "Sriharinesh-Sureshkumar/sahayak-janus-demo"
+commit = "c70938358ac9294611e37b1df50929de9bf1aaec"
+files_sha = "c04d99fa04c26ccee72c6caf2946ac7d8134b352f80ae4eba4370be95895b090"
+fixed_sha = "444a6c5e2c1c7f58570cb1cdae0989f35c0c5524eae186efd46760f45ab4b894"
+leave_out = ["venv/"]
+imports = ["sahayak_package"]
+packages = ["portalocker", "python-dotenv"]
+changes = [{ path = "sahayak_package/tools_data.py", old = 'c["id"]', new = 'c["case_id"]' }]
+
+[boltons]
+repository = "mahmoud/boltons"
+commit = "e00c10a809525027b8167fbb7ac233cfc25a01f5"
+files_sha = "c3e184355b113cf270ee7598cf1eb1201fd3bff719e6e286e6cd09a210d5103e"
+fixed_sha = "7383e5f5b4d776195aa244c0158a8ce8f7f5dd7bff3ea5fd96eabe3658d4fbb5"
+fix = "https://github.com/mahmoud/boltons/pull/474"
+
+[sqlparse]
+repository = "andialbrecht/sqlparse"
+commit = "df8e28495a87954a9d52de70c33ef7225c53b28f"
+files_sha = "2b454511468f6cbefd4c72b92ecc2c083e6fa8eb4afef26acf44d44ee171b9c7"
+fixed_sha = "bfc3e31da633b17d4ec24c857540d4533bec6b169d1534cfef678eae553e1cda"
+fix = "https://github.com/andialbrecht/sqlparse/pull/865"
+
+[icalendar]
+repository = "PyCalendar/icalendar"
+commit = "8e8562c3f4469b2e5e57dd79136e56ed32129b03"
+files_sha = "34b170053158739870d806b4b960676894b033811fb1d6b2f7e8f025c057ac40"
+fixed_sha = "22eb8c88ab887e423568e7535ed805fe6085d62e15bfc7c8bc0f7d0a69889f91"
+imports = ["src"]
+packages = ["hypothesis", "python-dateutil", "pytz", "typing-extensions", "tzdata"]
+fix = "https://github.com/PyCalendar/icalendar/pull/1837"
+
+[pyparsing]
+repository = "pyparsing/pyparsing"
+commit = "1e7d5bc43b740f56040ed564fac0a7ff56e8858a"
+files_sha = "eac9f708748b2ee921d30a0399c9e3d052458bdbfe472af3db81cc77c6d5de87"
+fixed_sha = "fb2b3d15fca6fd11041397ff4e8a6b76a26c8af93d54b0477f1198d5f6ff522a"
+fix = "https://github.com/pyparsing/pyparsing/pull/715"

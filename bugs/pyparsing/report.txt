@@ -1,0 +1,7 @@
+The maximum number of repetitions is ignored when I combine expressions with &.
+
+import pyparsing as pp
+rule = pp.Literal("a")[..., 2] & "b"
+rule.parse_string("aaba", parse_all=True)
+
+This should fail, because "a" may appear at most 2 times and the text has 3. It is accepted. Without the & the limit works. ZeroOrMore and OneOrMore with max= have the same problem.

@@ -18,6 +18,13 @@ Updated 2026-12-31.
 - `src/janus_agents/changes.py`: puts the changed parts of a fix into the original files
 - `src/janus_agents/report.py`: writes the report of a run from the evidence
 - `src/janus_agents/__main__.py`: the command that runs a bug
+- `src/janus_agents/bugset.py` and `bugs/`: known bugs of real projects, to try out JANUS
+
+### The known bugs
+
+- `bugs/bugs.toml` pins each project to the version before its fix, and the fix itself, by fingerprint.
+- `report.txt` is what JANUS gets. `hidden.py` judges a fix afterwards and is never shown to a model.
+- The projects are downloaded, never copied into this repository. Their code runs only in the sandbox.
 
 ### From a reply to a fix
 

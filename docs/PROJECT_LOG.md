@@ -4,6 +4,52 @@ Newest entry first. Labels: VERIFIED (run, output seen), UNVERIFIED, MOCKED, PLA
 
 ---
 
+## T2.4: The demo bug and 4 real bugs
+
+**Date:** 2026-12-31 (UTC+05:30)
+
+**What was done**
+
+- Four real, already fixed bugs were chosen from small open-source projects (D-018), plus the demo bug.
+- Each has a pinned version of the project, a report in a user's words and a hidden check that no model gets to see.
+- `bugset.py` downloads the projects and proves each bug in the sandbox.
+- The user approved the download of the four ZIP files. The demo project was taken from the local copy, whose files were compared with the public version.
+
+**Files changed:** `src/janus_agents/bugset.py`, `bugs/`, `tests/test_bugset.py`, `README.md`, `docs/`
+
+**Checks**, all VERIFIED. No model was involved
+
+| Check | Result |
+|---|---|
+| Hidden checks in the sandbox with gVisor | All 5 fail because of the bug and pass with the real fix |
+| 9 wrong fixes that look right, tried in the sandbox | All refused |
+| 3 right fixes written in another way | All accepted |
+| Code picker, given only the report | Shows every part that the real fix changes, for all 5 |
+| `uv run pytest` | 1059 passed |
+| `uv run ruff check .` | Clean |
+| 33 safeguards of `bugset.py` switched off in a copy | 30 noticed. Two were checked twice, so the double check was removed. The other one makes no difference on Windows |
+| A real download with `fetch` | Tried with sqlparse |
+
+- The projects' own tests, before and after the real fix: boltons 527 and sqlparse 502 pass. icalendar has 1 failure among 18,861, pyparsing 5 among 2,162, the same with and without the fix. Why they fail was not looked into.
+- Checking one pyparsing fix takes about 6 minutes, because its own tests are slow.
+- **UNVERIFIED:** the hidden checks with plain Docker, and downloading the demo project with `fetch`.
+
+**Review findings** (separate subagent, one round): 4 medium, 7 low, nothing high
+
+- Medium, all fixed:
+  - The hidden checks for pyparsing and icalendar accepted a wrong fix. Both wrong fixes were then tried in the sandbox and are refused now.
+  - Many errors ended the command with a traceback.
+  - Ten safeguards had no test.
+- Low, fixed: diffs with deleted or renamed files, the real fix was not pinned, two downloads at once, an unclear message, a test that proved nothing, gaps in the checks for sqlparse and boltons, missing limits.
+- The fixes after the review were tested, but not reviewed again.
+
+**Known limits**
+
+- The fixes are public, so a model may know them from its training.
+- Which code is shown was checked for the report alone. When a model writes a fix, its own test also influences the choice.
+
+---
+
 ## T2.3: Questions, changed parts and one command that runs a bug
 
 **Date:** 2026-12-31 (UTC+05:30)

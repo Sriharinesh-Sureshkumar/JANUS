@@ -1,0 +1,3 @@
+Changing the status of a saved case does not work.
+
+I saved a case and then wanted to mark it as closed. The program crashes with KeyError: 'id'. The status should change and the other cases should stay as they are.

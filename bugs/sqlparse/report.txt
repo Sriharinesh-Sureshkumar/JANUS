@@ -1,0 +1,3 @@
+Wrong column name for long names with dots.
+
+I parse db.schema.tbl.col and ask for the real name with get_real_name(). I expect "col", because that is the column. I get "schema". With only two parts, such as tbl.col, the answer is right.

@@ -1,0 +1,3 @@
+A to-do that only has a due date has no duration.
+
+When I create a Todo with a due date but without a start, reading todo.duration raises IncompleteComponent: No DTSTART given. A task like this is allowed. It just marks a moment, so I expect a duration of zero.

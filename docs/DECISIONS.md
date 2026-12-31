@@ -319,3 +319,17 @@ Date: 2026-12-31
 **Would reopen it:** the free models often fail to copy the old text exactly.
 
 **Minor calls in T2.3:** replies are JSON, and text around the JSON is ignored. Each run keeps its settings, report and patch in `var/`. If the model for short tasks fails, the main model gives the advice.
+
+## D-018: Which 4 real bugs do we use?
+
+Date: 2026-12-31. This fills in D-013.
+
+- **A: boltons, sqlparse, icalendar and pyparsing.** From easy to hard, few packages to install.
+- **B: humanize instead of pyparsing.** Easier, but it needs a file that is made during the build.
+- **C: cattrs instead of one of them.** Needs more packages and special test settings.
+
+**Recommended:** A. **User's choice:** A, and the download of the four projects.
+**Checked on this day:** all four were fixed between July and November 2026. A model may still know the fixes, because they are public.
+**Would reopen it:** a bug turns out to be unfair or too slow in the live runs.
+
+**Minor calls in T2.4:** the projects are kept in `D:\caches\janus\bugs`, not in this repository. Reports and hidden checks are written by us, so nothing is copied from the projects, except the lines of the demo fix.

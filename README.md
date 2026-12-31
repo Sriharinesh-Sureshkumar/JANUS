@@ -16,6 +16,7 @@ JANUS will be a multi-agent system that takes bug reports, proves each bug with 
 - A command that runs all of this for one bug and writes a report with the fix as a patch. It never changes the project itself
 - A client that asks free models on OpenRouter and Groq one question at a time. It has only been tested against a stand-in service, never a real model
 - A picker that chooses, without a model, which code of a project fits a bug report. It is a guess and can miss the right file
+- Five known bugs of real projects to try it on, each with a hidden check: a demo, boltons, sqlparse, icalendar and pyparsing
 - A guard that stops Claude Code running git or GitHub CLI commands in this project, with tests
 - Project records: [status](docs/STATUS.md), [log](docs/PROJECT_LOG.md), [decisions](docs/DECISIONS.md), [architecture](docs/ARCHITECTURE.md) and [scores](docs/SCORES.md)
 
@@ -51,6 +52,15 @@ uv run python -m janus_agents fix D:\path\to\project D:\path\to\report.txt --pub
 - Add `--package NAME` for each package the project needs, and `--imports FOLDER` if its code is not in the main folder.
 - The report, the patch and the evidence are in `var/`.
 - If the free daily limit is reached, the run pauses and prints the command to go on later.
+
+## Get the known bugs
+
+This downloads five public projects from GitHub to `D:\caches\janus\bugs`. Use `--place` for another folder. The second command proves each bug in the sandbox and takes about 10 minutes.
+
+```powershell
+uv run python -m janus_agents.bugset fetch
+uv run python -m janus_agents.bugset prove
+```
 
 ## Set up the sandbox
 

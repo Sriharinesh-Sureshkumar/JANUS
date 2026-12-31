@@ -8,8 +8,8 @@ Read this first in every session. Updated 2026-12-31.
 |---|---|
 | T2.1 Client that asks the models | Done, pushed to `build`. No real model asked yet |
 | T2.2 Pick the code a model gets to see | Done, pushed to `build` |
-| T2.3 The questions, and one command that runs a bug | Built, tested and reviewed. Waiting for commit and push. No real model asked yet |
-| T2.4 The demo bug and 4 real bugs | PLANNED |
+| T2.3 The questions, and one command that runs a bug | Done, pushed to `build`. No real model asked yet |
+| T2.4 The demo bug and 4 real bugs | Built, tested and reviewed. Waiting for commit and push |
 | T2.5 The single agent to compare with | PLANNED |
 | T2.6 Live runs and the test of the models | PLANNED |
 | T2.7 Close the phase | PLANNED |
@@ -18,8 +18,9 @@ Read this first in every session. Updated 2026-12-31.
 
 **Needed from the user before the live runs (T2.6)**
 
-- Is the demo project public? Its code is not sent to a model before that is clear.
 - Both keys in `.env`.
+
+The demo project is public: its page on GitHub opens without signing in (checked 2026-12-31).
 
 **Working style:** solo build, no deadline.
 
