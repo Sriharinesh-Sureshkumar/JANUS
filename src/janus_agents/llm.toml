@@ -1,0 +1,39 @@
+# The services and models JANUS may use. Free ones only (D-004). No keys in here.
+
+[services.openrouter]
+url = "https://openrouter.ai/api/v1/chat/completions"
+key = "OPENROUTER_API_KEY"
+per_minute = 20 # and 50 a day, for all free models together
+
+[services.groq]
+url = "https://api.groq.com/openai/v1/chat/completions"
+key = "GROQ_API_KEY"
+per_minute = 10 # and probably 100 a day
+
+# max_tokens is the longest reply, thinking included.
+# seconds is how long to wait for one, at most 900.
+
+[models.nemotron]
+service = "openrouter"
+id = "nvidia/nemotron-3-ultra-550b-a55b:free"
+max_tokens = 32000
+seconds = 600
+
+[models.glm]
+service = "openrouter"
+id = "z-ai/glm-5.3:free"
+max_tokens = 32000
+seconds = 600
+
+[models.intellect]
+service = "openrouter"
+id = "prime-intellect/intellect-4:free"
+max_tokens = 32000
+seconds = 600
+
+# For short tasks only: Groq allows 8,000 tokens a minute, question and reply together.
+[models.qwen]
+service = "groq"
+id = "qwen/qwen3.8-27b"
+max_tokens = 4000
+seconds = 120

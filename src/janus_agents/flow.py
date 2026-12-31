@@ -21,6 +21,7 @@ import warnings
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, fields
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import TypedDict
@@ -32,6 +33,7 @@ from langsmith import tracing_context
 from pydantic import ValidationError
 
 from janus_agents.gate import Gate, GateError, diff, explain
+from janus_agents.llm import AskError, Paused
 from janus_agents.models import (
     Fix,
     Judgement,
@@ -48,10 +50,6 @@ BEAT = 30  # seconds between two notes of the working time
 REPLY = 200_000  # the longest reply that is read, in characters
 
 
-class AskError(RuntimeError):
-    """The model gave no reply."""
-
-
 class FlowError(RuntimeError):
     """The flow cannot start or go on."""
 
@@ -61,7 +59,8 @@ class _Stop(Exception):
 
 
 # Gets the name of the step and the question, returns the reply. May raise AskError.
-# It must come back within a few minutes, because nothing here can interrupt it.
+# It must always come back, because nothing here can interrupt it.
+# Any other error, such as Paused, stops the flow without ending the run.
 Ask = Callable[[str, str], str]
 
 
@@ -480,8 +479,11 @@ class Flow:
                     raise AskError("the reply is not text")
             except AskError as error:
                 if not left:
+                    if error.wait:  # a limit says nothing about the bug
+                        until = datetime.now(UTC) + timedelta(seconds=error.wait)
+                        raise Paused(str(error), until) from error
                     raise _Stop(f"the model does not reply: {error}") from error
-                time.sleep(self._limits.wait)
+                time.sleep(max(self._limits.wait, error.wait))
             else:
                 reply = reply.encode("utf-8", "replace").decode()
                 self._store.add_reply(self._run, number, reply)

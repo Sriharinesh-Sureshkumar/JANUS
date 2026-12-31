@@ -7,6 +7,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 import flow_child
@@ -17,8 +18,9 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from test_gate import report
 
 from janus_agents import gate
-from janus_agents.flow import AskError, Flow, FlowError, FlowLimits, idea
+from janus_agents.flow import Flow, FlowError, FlowLimits, idea
 from janus_agents.gate import Gate, GateError
+from janus_agents.llm import AskError, Paused, SetupError
 from janus_agents.models import Fix, Outcome
 from janus_agents.project import Project, fingerprint
 from janus_agents.sandbox import Result, SandboxError
@@ -225,6 +227,38 @@ def test_short_trouble_is_survived(world):
     assert world.asked == ["tests 1"] * 3 + ["fixes 1"]
     replies = [request.reply for request in world.store.requests(RUN.id)]
     assert [reply is None for reply in replies] == [True, True, False, False]
+
+
+def test_the_flow_waits_as_long_as_the_service_asks(world, monkeypatch):
+    waits = []
+    monkeypatch.setattr("janus_agents.flow.time.sleep", waits.append)
+    world.replies = {
+        "tests": [AskError("busy", 40), AskError("busy"), GOOD_TEST],
+        "fixes": GOOD_FIX,
+    }
+    assert world.flow(wait=5).run() is Outcome.VERIFIED_FIXED
+    assert waits == [40, 5]
+
+
+def test_a_limit_that_does_not_go_away_pauses_the_run(world, monkeypatch):
+    monkeypatch.setattr("janus_agents.flow.time.sleep", lambda seconds: None)
+    world.replies = {"tests": AskError("limit", 30)}
+    with pytest.raises(Paused, match="limit"):
+        world.flow().run()
+    assert len(world.asked) == 3
+    assert world.store.outcome(RUN.id) is None
+
+
+@pytest.mark.parametrize(
+    "error", [Paused("limit", datetime.now(UTC)), SetupError("wrong key")]
+)
+def test_a_used_up_limit_or_a_wrong_key_does_not_end_the_run(world, error):
+    world.replies = {"tests": GOOD_TEST, "fixes": [error, GOOD_FIX]}
+    with pytest.raises(type(error)):
+        world.flow().run()
+    assert world.store.outcome(RUN.id) is None
+    assert world.flow().run() is Outcome.VERIFIED_FIXED
+    assert world.asked == ["tests 1", "fixes 1", "fixes 1"]
 
 
 def test_a_model_that_never_replies(world):

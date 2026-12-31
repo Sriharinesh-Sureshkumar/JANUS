@@ -2,24 +2,31 @@
 
 Read this first in every session. Updated 2026-12-31.
 
-**Phase:** 1, the trusted core. Phase 0 is merged into `main`.
+**Phase:** 2, one known bug from report to verified fix. Phases 0 and 1 are merged into `main`.
 
 | Task | State |
 |---|---|
-| T1.1 Typed records and evidence store | Done, pushed to `build` |
-| T1.2 Whole projects in the sandbox | Done, pushed to `build` |
-| T1.3 Verification gate | Done, pushed to `build` |
-| T1.4 Fake fixes the gate must refuse | Done, pushed to `build` |
-| T1.5 Flow that survives a crash | Done, pushed to `build` |
-| T1.6 Close the phase | Checked and reviewed. Waiting for commit, push and the merge into `main` |
+| T2.1 Client that asks the models | Built, tested and reviewed. Waiting for commit and push. No real model asked yet |
+| T2.2 Pick the code a model gets to see | PLANNED |
+| T2.3 The questions, and one command that runs a bug | PLANNED |
+| T2.4 The demo bug and 4 real bugs | PLANNED |
+| T2.5 The single agent to compare with | PLANNED |
+| T2.6 Live runs and the test of the models | PLANNED |
+| T2.7 Close the phase | PLANNED |
 
-**Blocked:** nothing.
+**Blocked:** nothing now.
+
+**Needed from the user before the live runs (T2.6)**
+
+- Is the demo project public? Its code is not sent to a model before that is clear.
+- Both keys in `.env`.
 
 **Working style:** solo build, no deadline.
 
 **Rules for the agents (Phase 2)**
 
-- The function that asks a model must stop by itself after a few minutes, and raise `AskError` when it gets no reply.
+- The function that asks a model must always come back, and raise `AskError` when it gets no reply. `llm.py` does.
+- Asking the same question again after a reply that was cut off will probably be cut off again. T2.3 has to deal with that.
 - A test that showed the bug cannot be withdrawn during a run. If the test itself is wrong, escalate or start a new run.
 - To go on after a crash, start the flow with the same image, runtime and import folders.
 
@@ -31,8 +38,9 @@ Read this first in every session. Updated 2026-12-31.
 
 | Before | Decision |
 |---|---|
-| Phase 2 | Whether 4 hours of working time per bug and 3 tries after trouble are right. They are settings of the flow |
-| Phase 2 | If one fix always breaks its box: escalate the bug, as now, or set that fix aside and try the others |
+| After the first real runs | Whether 4 hours of working time per bug and 3 tries after trouble are right. They are settings of the flow |
+| After the first real runs | Whether requests refused by a limit should count towards the 20 of a bug. They do now |
+| After the first real runs | If one fix always breaks its box: escalate the bug, as now, or set that fix aside and try the others |
 | Phase 3 | Benchmark sources and licences, metrics and weights |
 | Phase 4 | Which scanners |
 | Phases 6 and 8 | How to connect to GitHub, Slack and email |

@@ -12,6 +12,7 @@ JANUS will be a multi-agent system that takes bug reports, proves each bug with 
 - A verification gate that decides, without a model, whether a test shows a bug and whether a fix works. You have to write the test and the fix yourself for now
 - A collection of good and fake fixes that shows what the gate accepts and refuses
 - A flow that takes one bug from step to step, with hard limits, and goes on where it was after a crash. The agents do not exist yet, so the tests use prepared answers
+- A client that asks free models on OpenRouter and Groq one question at a time. It has only been tested against a stand-in service, never a real model
 - A guard that stops Claude Code running git or GitHub CLI commands in this project, with tests
 - Project records: [status](docs/STATUS.md), [log](docs/PROJECT_LOG.md), [decisions](docs/DECISIONS.md), [architecture](docs/ARCHITECTURE.md) and [scores](docs/SCORES.md)
 
@@ -26,6 +27,15 @@ uv run ruff check .
 ```
 
 `uv run pytest -m crash` kills the flow at every single point and starts it again. It takes about 9 minutes.
+
+## Add the model keys
+
+Copy `.env.example` to `.env` and put your keys in it. Keep both accounts free, without a payment method. The second command sends one tiny question to each model. Add a name, such as `qwen`, to ask only that one.
+
+```powershell
+Copy-Item .env.example .env
+uv run python -m janus_agents.llm
+```
 
 ## Set up the sandbox
 

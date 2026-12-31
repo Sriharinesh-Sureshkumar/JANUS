@@ -16,6 +16,10 @@ Entries are never deleted. A changed decision is marked superseded and linked to
 | D-010 | What happens to unproven bugs | All of them come to the user, with a report | Decided |
 | D-011 | Where evidence is stored | One SQLite database | Decided |
 | D-012 | What happens to simple typos and errors | A direct report, without the agents | Decided |
+| D-013 | Which bugs come first | The demo bug, then 4 real bugs from small open-source projects | Decided |
+| D-014 | Which models take the test | Nemotron 3 Ultra, GLM-5.3 and INTELLECT-4 as main model, Qwen for short tasks | Decided |
+| D-015 | How JANUS talks to the models | Our own small client | Decided |
+| D-016 | Which code a model sees | Code picks the best matching files, up to a size limit | Decided until ORBIT exists |
 
 In chat, D-004 was called D-003b, and D-005 and D-006 were both discussed as D-004.
 
@@ -256,3 +260,49 @@ Date: 2026-12-29
 - Only what a tool detects exactly, such as a syntax error or an undefined name.
 - Code picks the path, never a model. If there is any doubt, the bug takes the full path.
 - The label is "suggested, not verified", because no test proved it.
+
+## D-013: Which bugs do we use first?
+
+Date: 2026-12-31
+
+- **A: The demo bug, then 4 real bugs from small open-source projects.** Realistic, but they must be easy to install.
+- **B: The demo bug, then 4 bugs we write.** Fast, but too easy, and we would write our own exam.
+- **C: A public set of known bugs.** Ready-made, but models may have memorised the answers.
+
+**Recommended:** A. **User's choice:** A.
+**Would reopen it:** the open-source projects turn out to be hard to install.
+
+## D-014: Which models take the test?
+
+Date: 2026-12-31. This refines D-003.
+
+- **A: Nemotron 3 Ultra, GLM-5.3 and INTELLECT-4 compete as main model. Qwen3.8-27B does short tasks.** About 60 to 100 requests, estimated.
+- **B: Nemotron and GLM-5.3 only**, as agreed in D-003.
+- **C: Nemotron without a contest.**
+
+**Recommended:** A. **User's choice:** A.
+**Checked on this day:** all three are listed as free by OpenRouter, which allows 50 free requests a day in total. Groq lists Qwen as a preview model, with 8,000 tokens a minute and probably 100 requests a day.
+**Unverified:** whether the free services keep prompts or train on them. Only public code is sent.
+**Would reopen it:** one of them is no longer free when the test starts.
+
+## D-015: How does JANUS talk to the models?
+
+Date: 2026-12-31
+
+- **A: Our own small client**, on top of httpx. Full control of limits, retries and logging.
+- **B: OpenAI's Python package.** Well tested, but its own retries must be switched off, or they use up requests that nobody counts.
+- **C: LiteLLM.** Many services, but large.
+
+**Recommended:** A. **User's choice:** A.
+**Would reopen it:** many more services are needed.
+
+## D-016: Which code does a model get to see?
+
+Date: 2026-12-31
+
+- **A: The user names the files.**
+- **B: Code picks the files that match the report best, up to a size limit.** Uses no requests, but can miss the right file.
+- **C: The whole project.** Only possible for small ones, and too big for Qwen.
+
+**Recommended:** B, until ORBIT replaces it in Phase 4. **User's choice:** B.
+**Would reopen it:** it often misses the right file.

@@ -4,6 +4,51 @@ Newest entry first. Labels: VERIFIED (run, output seen), UNVERIFIED, MOCKED, PLA
 
 ---
 
+## T2.1: Client that asks the models
+
+**Date:** 2026-12-31 (UTC+05:30)
+
+**What was done**
+
+- D-013 to D-016 were decided and logged. Phase 1 is merged into `main`.
+- `llm.py` asks one model one question. `llm.toml` holds the services and models.
+- The flow waits as long as the service asks, and pauses the run when a limit does not go away.
+- httpx is now a direct dependency. It was already installed because LangGraph's packages need it.
+
+**Files changed:** `src/janus_agents/llm.py`, `src/janus_agents/llm.toml`, `src/janus_agents/flow.py`, `tests/test_llm.py`, `tests/test_flow.py`, `pyproject.toml`, `uv.lock`, `.env.example`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/STATUS.md`, `docs/PROJECT_LOG.md`
+
+**Checks**
+
+| Check | Result |
+|---|---|
+| `uv run pytest` | VERIFIED: 846 passed. The service is MOCKED, partly by a real server on this computer that behaves badly |
+| `uv run pytest -m crash` | VERIFIED: 2 passed, the flow was killed at every point |
+| `uv run ruff check .` | VERIFIED: clean |
+| 33 safeguards switched off in a copy, one at a time | VERIFIED: 32 noticed. The other one was not needed any more and was removed |
+| Real models, real keys, real limits | UNVERIFIED |
+
+**Review findings** (separate subagent, one round): 3 high, 6 medium, 4 low.
+
+| Finding | What was done |
+|---|---|
+| High: a badly behaving service could keep a call hanging | Fixed: each request runs in its own thread and is given up when its time is over |
+| High: replies that were not finished were returned as good | Fixed: only a reply marked as finished counts |
+| High: a daily limit reported in another place could end a run | Fixed: all known places are read, and a limit that stays pauses the run |
+| Medium: the model name was printed raw, and unusual letters crashed the check command | Fixed |
+| Medium: models of one service did not share the limit per minute | Fixed |
+| Medium: the check for free models looked at the name of the service | Fixed: only two addresses are allowed. Groq has no mark for free models, so any Groq model in the config is accepted |
+| Medium: a clear error was lost if the rest of the answer was broken | Fixed |
+| Medium: a small compressed reply could use much memory | Fixed: compressed replies are not accepted |
+| Low: refused requests use up the 20 of a bug | Left as it is, a decision for the user after the first real runs |
+| Low: strange error codes, unclear errors from a broken config or `.env` | Fixed |
+| Low: a key sent back by the service could be shown | Fixed: removed from every answer. A key split by the service is not recognised |
+| Suspicion: a reply that was cut off will be cut off again | For T2.3 |
+
+- The fixes were tested, but not reviewed again.
+- While testing them, a stand-in service from one test kept running and disturbed another test. It is now stopped at the end of its test.
+
+---
+
 ## T1.6: Close Phase 1
 
 **Date:** 2026-12-31 (UTC+05:30)

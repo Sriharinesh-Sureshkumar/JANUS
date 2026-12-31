@@ -5,6 +5,7 @@ description = "Proves and fixes bugs in Python projects. Early: the core works, 
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "httpx>=0.29.0",
     "langgraph>=1.3.6",
     "langgraph-checkpoint-sqlite>=3.2.0",
     "langsmith>=0.18.4",

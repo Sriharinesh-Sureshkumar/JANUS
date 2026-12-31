@@ -12,6 +12,22 @@ Updated 2026-12-31.
 - `src/janus_agents/gate.py`: the verification gate
 - `src/janus_agents/harness.py`: runs pytest inside the box and reports each result
 - `src/janus_agents/flow.py`: takes one bug from step to step
+- `src/janus_agents/llm.py`: asks a model one question. The models are listed in `llm.toml`
+
+### Asking a model
+
+| What happens | Error | What the flow does |
+|---|---|---|
+| No answer, a fault of the service, a reply that is empty, cut off or not finished | `AskError` | Tries again, 3 times in all, then escalates |
+| A short limit | `AskError` with a waiting time | Waits that long. If the limit is still there after 3 tries, the run is paused |
+| The free daily limit | `Paused` | Stops. The run stays open and can go on later |
+| A wrong key, an unknown model or a bad setting | `SetupError` | Stops. The run stays open |
+
+- One call sends one request. Nothing is repeated in secret.
+- A call comes back when its time is over, whatever the service does. The connection it gave up may stay open in the background until the program ends.
+- The key goes only to `openrouter.ai` or `api.groq.com`, over https. It is removed from everything that comes back.
+- On OpenRouter only models marked `:free` are accepted. Groq has no such mark, so there it depends on the account having no payment method.
+- Every request counts towards the 20 of a bug, also one that was refused because of a limit.
 
 ### The sandbox
 
