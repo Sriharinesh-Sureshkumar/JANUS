@@ -1,7 +1,7 @@
 [project]
 name = "janus-agents"
 version = "0.0.0"
-description = "Finds, proves, fixes and reviews bugs. Early setup, no features yet."
+description = "Proves and fixes bugs in Python projects. Early: the core works, the agents do not exist yet."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

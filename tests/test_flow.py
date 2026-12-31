@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 import flow_child
@@ -145,6 +146,7 @@ def test_the_requests_of_a_bug_are_limited(world):
         {"requests": 21}, {"requests": 0}, {"tries": 0}, {"test_rounds": 0},
         {"fixes": 0}, {"wait": -1}, {"seconds": -1}, {"seconds": float("nan")},
         {"seconds": float("inf")}, {"tests": 2.5}, {"tries": True},
+        {"tries": 10**400}, {"seconds": "5"}, {"seconds": True}, {"wait": 10**12},
     ],
 )  # fmt: skip
 def test_limits_that_make_no_sense_are_refused(wrong):
@@ -441,6 +443,7 @@ def test_the_model_sees_what_it_tried(world):
         ("x = (\n", "y = (\n", False),
         ("print(f'{x = }')", "print(f'{x=}')", False),
         ("# coding: latin-1\nx = 1\n", "x = 1\n", False),
+        ("\r# coding: latin-1\nx = 1\n", "x = 1\n", False),
         ("\n # coding: latin-1\nx = 1\n", "x = 1\n", False),
         ("x = 'a\\\nb'\n", "x = 'a\\\n b'\n", False),
     ],
@@ -566,10 +569,230 @@ def test_progress_that_breaks_during_the_run(world, monkeypatch, ended):
 @pytest.mark.parametrize("kind", [sqlite3.DatabaseError, sqlite3.OperationalError])
 def test_a_database_error_of_the_model_layer_is_not_ours(world, kind):
     world.replies = {"tests": kind("my cache")}
-    with pytest.raises(FlowError, match="Asking the model failed: my cache"):
+    with pytest.raises(kind, match="my cache"):
         world.flow().run()
     assert len(world.asked) == 1
     assert world.progress().exists()
+
+
+def change(path: Path, sql: str, *values) -> None:
+    raw = sqlite3.connect(path)
+    raw.execute(sql, values)
+    raw.commit()
+    raw.close()
+
+
+NEWEST = "WHERE checkpoint_id = (SELECT max(checkpoint_id) FROM checkpoints)"
+
+
+@pytest.mark.parametrize(
+    ("sql", "value"),
+    [
+        (f"UPDATE checkpoints SET checkpoint = ? {NEWEST}", b"\xc1noise"),
+        (f"UPDATE checkpoints SET checkpoint = ? {NEWEST}", b""),
+        (f"UPDATE checkpoints SET metadata = ? {NEWEST}", b"noise"),
+        (f"UPDATE checkpoints SET type = ? {NEWEST}", "strange"),
+        ("UPDATE writes SET value = ?", b"\xc1noise"),
+        ("UPDATE writes SET channel = CAST(? AS TEXT)", b"\xff\xfe"),
+        ("ALTER TABLE checkpoints RENAME COLUMN thread_id TO other", None),
+    ],
+)
+def test_damage_inside_the_progress_never_blocks_a_run(world, sql, value):
+    stop_at(world, "fixes 2")
+    asked = len(world.asked)
+    change(world.progress(), sql, *([] if value is None else [value]))
+    assert world.flow().run() is Outcome.VERIFIED_FIXED
+    assert world.asked[asked:] == ["fixes 2"]
+    assert world.boxes == LONG_WAY
+
+
+def test_a_wrong_value_in_the_progress_is_noticed(world):
+    """Such as 99 finished rounds, which would end the run at once."""
+    stop_at(world, "fixes 2")
+    raw = sqlite3.connect(world.progress())
+    saver = SqliteSaver(raw)
+    config = {"configurable": {"thread_id": RUN.id}}
+    found = saver.get_tuple(config)
+    found.checkpoint["channel_values"]["fix_round"] = 99
+    kind, data = saver.serde.dumps_typed(found.checkpoint)
+    raw.close()
+    change(
+        world.progress(), f"UPDATE checkpoints SET type = ?, checkpoint = ? {NEWEST}",
+        kind, data,
+    )  # fmt: skip
+    assert world.flow().run() is Outcome.VERIFIED_FIXED
+
+
+def test_progress_that_points_to_the_wrong_step_is_not_used(world):
+    stop_at(world, "fixes 2")
+    raw = sqlite3.connect(world.progress())
+    flow = world.flow()
+    graph = flow._graph().compile(checkpointer=SqliteSaver(raw))
+    found = graph.get_state({"configurable": {"thread_id": RUN.id}})
+    raw.close()
+    assert flow._fits(found)
+    assert not flow._fits(found._replace(next=("finish",)))
+    assert not flow._fits(found._replace(next=(), tasks=()))
+
+
+def test_every_older_state_of_the_evidence_is_enough(world, tmp_path, monkeypatch):
+    """As if a backup of the evidence had been restored, but not of the progress."""
+    copies = []
+    write = Store._write
+
+    @contextmanager
+    def copied(store):
+        with write(store):
+            yield
+        if store is world.store:
+            copy = sqlite3.connect(tmp_path / f"copy{len(copies)}.db")
+            store._db.backup(copy)
+            copy.close()
+            copies.append(copy)
+
+    monkeypatch.setattr(Store, "_write", copied)
+    world.replies = flow_child.REPLIES
+    flow = world.flow()
+    monkeypatch.setattr(flow, "_finish", lambda state: 1 / 0)  # just before the end
+    with pytest.raises(ZeroDivisionError):
+        flow.run()
+    saved, original = world.progress().read_bytes(), world.store
+    for number in range(len(copies)):
+        folder = tmp_path / str(number)
+        folder.mkdir()
+        (tmp_path / f"copy{number}.db").replace(folder / "evidence.db")
+        (folder / world.progress().name).write_bytes(saved)
+        with Store(folder / "evidence.db") as store:
+            world.store = store
+            assert world.flow().run() is Outcome.VERIFIED_FIXED, number
+    world.store = original
+    assert len(copies) > 40
+
+
+def test_a_good_fix_found_just_before_a_crash_is_not_lost(world, monkeypatch):
+    """Even if the time is used up when JANUS starts again."""
+    world.replies = {"tests": GOOD_TEST, "fixes": GOOD_FIX}
+    check = Gate.check
+
+    def crash(self, proposed):
+        check(self, proposed)
+        raise ZeroDivisionError("a crash")
+
+    with monkeypatch.context() as patch, pytest.raises(ZeroDivisionError):
+        patch.setattr(Gate, "check", crash)
+        world.flow().run()
+    world.store.add_work(RUN, 100)
+    assert world.flow(seconds=50).run() is Outcome.VERIFIED_FIXED
+
+
+@pytest.mark.parametrize("lost", ["progress", "nothing"])
+def test_a_stopped_test_gets_no_second_chance(world, monkeypatch, lost):
+    """It would show the bug now, and make the proof of the good fix incomplete."""
+    world.replies = {
+        "tests": {"tests": [a_test("slow", "hangs once"), a_test("a")]},
+        "fixes": GOOD_FIX,
+    }
+    runs = []
+
+    def box(command, **kwargs):
+        paths = json.loads(command[-1])["paths"]
+        runs.append(paths)
+        if paths == ["test_slow.py"] and runs.count(paths) == 1:
+            return Result(None, b"", b"", kwargs["runtime"], "time", kwargs["image"])
+        return flow_child.run_in_box(command, **kwargs)
+
+    monkeypatch.setattr(gate.sandbox, "run", box)
+    put_writes = SqliteSaver.put_writes
+
+    def killed(*args):
+        put_writes(*args)  # saved, but not marked as done
+        if world.store.verdicts(RUN.id):
+            raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+        patch.setattr(SqliteSaver, "put_writes", killed)
+        world.flow().run()
+    if lost == "progress":
+        world.progress().unlink()
+    before = len(runs)
+    assert world.flow().run() is Outcome.VERIFIED_FIXED
+    assert len(runs) == before
+    assert not world.progress().with_name(f"{world.progress().name}-old").exists()
+
+
+def test_beginning_again_does_not_run_a_stopped_test_again(world, monkeypatch):
+    world.replies = {"tests": {"tests": [a_test("slow", "hangs")]}}
+    runs = []
+
+    def box(command, **kwargs):
+        runs.append(command)
+        return Result(None, b"", b"", kwargs["runtime"], "time", kwargs["image"])
+
+    monkeypatch.setattr(gate.sandbox, "run", box)
+    world.replies["tests 2"] = ZeroDivisionError("a crash")
+    with pytest.raises(ZeroDivisionError):
+        world.flow().run()
+    reason = world.questions["tests 2"]["tried"][0]["why"]
+    world.progress().unlink()
+    with pytest.raises(ZeroDivisionError):
+        world.flow().run()
+    assert len(runs) == 1
+    assert world.questions["tests 2"]["tried"][0]["why"] == reason
+
+
+@pytest.mark.parametrize("kind", [StopIteration, ValueError, GeneratorExit])
+def test_an_error_in_a_step_never_begins_the_run_again(world, kind):
+    world.replies = {"tests": GOOD_TEST, "fixes": Exception()}
+    ask = world.ask
+
+    def fails(step, question):
+        if step == "fixes 1":
+            world.asked.append(step)
+            raise kind("oops")
+        return ask(step, question)
+
+    world.ask = fails
+    with pytest.raises(BaseException, match="oops"):
+        world.flow().run()
+    assert world.asked == ["tests 1", "fixes 1"]
+    assert not list(world.folder.glob("*-progress-old"))
+
+
+def test_an_earlier_error_does_not_hide_damaged_progress(world):
+    world.replies = {"tests": GOOD_TEST, "fixes": ZeroDivisionError("a crash")}
+    flow = world.flow()
+    with pytest.raises(ZeroDivisionError):
+        flow.run()
+    world.progress().write_bytes(b"noise" * 5_000)
+    world.replies["fixes"] = GOOD_FIX
+    assert flow.run() is Outcome.VERIFIED_FIXED
+
+
+def test_progress_that_another_program_uses_is_not_thrown_away(world, monkeypatch):
+    stop_at(world, "fixes 2")
+    connect = sqlite3.connect
+    monkeypatch.setattr(
+        "janus_agents.flow.sqlite3.connect",
+        lambda *args, **kwargs: connect(*args, **{"timeout": 0} | kwargs),
+    )
+    other = connect(world.progress(), isolation_level=None)
+    other.execute("PRAGMA locking_mode = EXCLUSIVE")
+    other.execute("BEGIN EXCLUSIVE")
+    other.execute("UPDATE checkpoints SET type = type")
+    with pytest.raises(FlowError, match="Another program uses the progress"):
+        world.flow().run()
+    other.execute("ROLLBACK")
+    other.close()
+    monkeypatch.undo()
+    monkeypatch.setattr(gate.sandbox, "run", world.run_in_box)
+    assert world.flow().run() is Outcome.VERIFIED_FIXED
+    assert not list(world.folder.glob("*-progress-old"))
+
+
+def test_a_gate_of_another_run_is_refused(world):
+    other = RUN.model_copy(update={"id": "d" * 32})
+    with pytest.raises(ValueError, match="another run"):
+        Flow(world.store, other, world.flow()._gate, world.ask)
 
 
 def test_a_stopped_test_is_not_repeated_after_a_crash(world, monkeypatch):
@@ -654,7 +877,11 @@ def crash_at(points: range, whole, tmp_path) -> None:
     def crash_and_go_on(point: int) -> None:
         mine = tmp_path / str(point)
         assert start(mine, point) == 9
+        with Store(mine / "evidence.db") as store:
+            is_under_way = bool(store.executions(RUN.id))
         assert start(mine, 0) == 0
+        if is_under_way:  # it went on, and did not begin again
+            assert not list(mine.glob("*-progress-old")), f"point {point}"
         found = story(mine)
         lost = found.pop("unanswered")
         assert found | {"unanswered": 0} == expected, f"point {point}"

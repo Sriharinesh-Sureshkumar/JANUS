@@ -118,6 +118,10 @@ class Gate:
                 )
 
     @property
+    def run(self) -> Run:
+        return self._run
+
+    @property
     def files(self) -> Mapping[str, bytes]:
         """The original project."""
         return self._files

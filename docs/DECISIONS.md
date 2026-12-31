@@ -58,6 +58,7 @@ Second round:
 **User's reason:** wants to use a framework.
 **Conditions we attached:** LangGraph only controls the flow. The gate and evidence store stay plain code. We set our own retry caps, because its default limit is 10,007 steps. Every step must be safe to run twice.
 **Would reopen it:** a crash test in Phase 1 shows that resume is unreliable.
+**Result of that test (2026-12-31):** resume works after a kill at every tested point. LangGraph itself cannot go on from damaged progress, so our code notices that and begins again from the evidence store. The choice stays.
 
 ## D-003: Which models?
 

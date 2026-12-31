@@ -4,6 +4,61 @@ Newest entry first. Labels: VERIFIED (run, output seen), UNVERIFIED, MOCKED, PLA
 
 ---
 
+## T1.6: Close Phase 1
+
+**Date:** 2026-12-31 (UTC+05:30)
+
+**What was done**
+
+- All of Phase 1 was compared with the approved plan and reviewed. The recovery of the flow was rewritten because of what the review found.
+- Saved progress is now used only if it is whole and fits the evidence. Otherwise the flow begins again from the evidence store.
+- An accepted fix ends the run before anything else is done.
+- A test that was stopped gets no second chance in the same run. Otherwise a restart could end differently.
+
+**Files changed:** `src/janus_agents/flow.py`, `src/janus_agents/store.py` (counts the evidence of a run), `src/janus_agents/gate.py` (shows its run, no decision changed), `tests/test_flow.py`, `tests/test_flow_walls.py`, `pyproject.toml` (description), `README.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/REFERENCE_AUDIT.md`, `docs/STATUS.md`, `docs/PROJECT_LOG.md`
+
+**Checks**, all VERIFIED
+
+| Check | Result |
+|---|---|
+| `uv run pytest` | 735 passed |
+| `uv run pytest -m crash` | 291 of 291 points. Each run went on from its progress and did not begin again. 2 passed |
+| Sandbox tests of the gate and the fakes, with gVisor and with plain Docker | 80 passed each |
+| Flow and attacks on the sandbox together, with gVisor and with plain Docker | 66 passed each |
+| `uv run python -m tests.fakes`, with gVisor | 0 false accepts of 44, 0 wrong answers of 57 |
+| `uv run ruff check .` | Clean |
+| The reviewer's probes, repeated | 400 of 400 random damages and 452 of 452 mixes of older evidence and newer progress end correctly |
+
+**Review findings** (separate subagent, two rounds)
+
+- Neither round found a way to make a bad fix look verified.
+- Round 1: 3 medium and 4 low in the code, 7 in the documents. All were fixed, except that some fixes that mean the same to Python count as repeats although they differ in more than spacing. That is harmless and is now described.
+  - Some damage to the progress blocked a run for good.
+  - Evidence older than the progress could block a run, or end it wrongly as escalated.
+  - A crash right after a fix was accepted could lose it, if the time was used up.
+- Round 2: 1 high and 2 low, all in the rewritten part. A kill at one moment, together with a test that had been stopped, could block a run for good. Fixed, except that a folder with the name of the old progress file still stops the run.
+- The fixes after round 2 were tested, also with the reviewer's probes, but not reviewed again.
+
+**Different from the plan**
+
+- Anyone who uses the store can end a run as unproven or escalated. Only `verified_fixed` needs the proof.
+- The caller gives the list of packages. Finding it in a project is not built.
+- The commit of a project is optional and is not compared with its files. The files have a fingerprint.
+
+**Noticed**
+
+- The flow test of T1.5 left a box behind, which made 13 sandbox tests fail when all ran together. In T1.5 it had only been run alone. It now cleans up.
+- Closing the lid of the laptop breaks sandbox runs. Two runs had to be repeated.
+- The audit named the places of personal details in JANUS-Lite. They were removed here, but are still in earlier versions of the file.
+
+**Unverified**
+
+- A real power cut, a full disk, real models and real projects.
+
+**Next step:** merge Phase 1 into `main`, then the decision cards for Phase 2.
+
+---
+
 ## T1.5: Flow that survives a crash
 
 **Date:** 2026-12-31 (UTC+05:30)

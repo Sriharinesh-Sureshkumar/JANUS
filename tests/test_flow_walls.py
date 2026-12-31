@@ -62,8 +62,25 @@ def main(folder: Path, image: str) -> None:
         ).run()
 
 
+def boxes() -> set[str]:
+    reply = sandbox._docker("ps", "--all", "--quiet", "--filter=name=janus-")
+    assert reply.returncode == 0
+    return set(reply.stdout.decode().split())
+
+
+@pytest.fixture
+def no_boxes_left():
+    """A killed JANUS leaves its box to the clean-up timer, which can take minutes."""
+    sandbox.wait_until_ready()
+    before = boxes()
+    yield
+    for box in boxes() - before:
+        sandbox._docker("rm", "--force", box)
+    assert boxes() <= before
+
+
 @pytest.mark.sandbox
-def test_a_run_that_is_killed_again_and_again_ends_correctly(tmp_path):
+def test_a_run_that_is_killed_again_and_again_ends_correctly(tmp_path, no_boxes_left):
     def executions() -> list:
         with Store(tmp_path / "evidence.db") as store:
             return store.executions(RUN.id)

@@ -41,6 +41,7 @@ flowchart LR
     M --> B
 ```
 
+- **The caller gives the package list.** Reading it from a project is not built yet.
 - **Two boxes.** The install box has network access but never sees the project. The test box sees the project but has no network.
 - **The package list is untrusted.** Only names, versions and simple conditions are accepted, always from PyPI.
 - **Only ready-built packages.** Building one would run its code with network access. A project that needs such a package cannot be tested yet.
@@ -78,6 +79,8 @@ This is checked when the verdict is saved, and again when the run ends.
 - Raw output is stored as bytes with a fingerprint, so damage is noticed.
 - **Limit:** these rules stop mistakes and hand-typed rows. Someone who owns the file can still alter it.
 - **Limit:** the store trusts what the gate says about each execution, such as whether a test failed for the expected reason.
+- Anyone who uses the store can end a run as unproven or escalated. Only `verified_fixed` needs the proof.
+- **Limit:** the commit of the project is optional and is not compared with the files. The files themselves have a fingerprint, which the gate checks.
 - **Limit:** raw output has a fingerprint, but short fields such as the exit code do not.
 
 ### The verification gate
@@ -142,11 +145,11 @@ flowchart TD
 
 - **The agents are not built yet.** Whoever starts the flow passes a function that answers for them.
 - **After a crash, start it again in the same way.** Stored replies, test runs and decisions are used again. At most the request, test run or step that was going on is repeated.
-- **The evidence is the truth, the saved progress is only a shortcut.** If the progress is lost, damaged or does not fit, the flow begins again and uses everything in the evidence store.
-- **Hard limits:** rounds, 20 requests and 4 hours of working time. Time in which the computer sleeps does not count.
+- **The evidence is the truth, the saved progress is only a shortcut.** The progress has a fingerprint and notes how much evidence there was. If it is lost, damaged or newer than the evidence, the flow begins again and uses everything in the evidence store. A test that was stopped, for example because it took too long, gets no second chance in the same run.
+- **Hard limits:** rounds, 20 requests and 4 hours of working time. When the computer sleeps, at most one minute of that counts.
 - **Trouble** with the sandbox or the model is tried 3 times, then the bug is escalated. It is never held against a fix.
 - **Replies are untrusted.** One that cannot be used costs a round and nothing else.
-- **A repeated fix is not checked again.** Python code is compared without spacing and comments, everything else exactly.
+- **A repeated fix is not checked again.** A repeat names the same files, and its Python code means the same to Python: spacing, comments, the kind of quotes and the like do not matter. Everything else is compared exactly.
 - **One JANUS per run.** The lock and the progress are files next to the evidence store.
 - LangGraph brings LangSmith, which can send data to an outside service. The flow switches that off.
 
@@ -161,7 +164,7 @@ flowchart TD
 
 ## PLANNED
 
-Nothing below is built. It follows decisions D-002 to D-012 and the approved build plan.
+Of this, only the flow without its agents and the gate exist. It follows decisions D-002 to D-012 and the approved build plan.
 
 ```mermaid
 flowchart TD

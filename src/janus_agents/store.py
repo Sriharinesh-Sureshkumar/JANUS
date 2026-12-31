@@ -45,6 +45,7 @@ from janus_agents.models import (
 APPLICATION = 0x4A4E5553  # "JNUS", marks the file as ours
 VERSION = 2  # raise it with any change to the tables or rules below
 REPEATS = 3  # how often each test must fail before the fix, and pass after it
+EVIDENCE = ("requests", "replies", "proposals", "executions", "verdicts")
 REQUESTS = 20  # the most requests to a model that one run may make
 
 _TABLES = (
@@ -305,8 +306,7 @@ def _proof(**names: str) -> str:
 
 
 def _triggers() -> Iterator[str]:
-    evidence = ("requests", "replies", "work", "proposals", "executions", "verdicts")
-    for table in ("blobs", "bugs", "runs", *evidence, "outcomes"):
+    for table in ("blobs", "bugs", "runs", "work", *EVIDENCE, "outcomes"):
         for action in ("UPDATE", "DELETE"):
             yield f"""CREATE TRIGGER {table}_no_{action} BEFORE {action} ON {table}
                 BEGIN SELECT raise(ABORT, 'evidence cannot be changed'); END"""
@@ -316,7 +316,7 @@ def _triggers() -> Iterator[str]:
         yield f"""CREATE TRIGGER {table}_insert BEFORE INSERT ON {table}
             WHEN NOT ({check})
             BEGIN SELECT raise(ABORT, 'the fingerprint does not match'); END"""
-    for table in evidence:
+    for table in ("work", *EVIDENCE):
         yield f"""CREATE TRIGGER {table}_after_end BEFORE INSERT ON {table}
             WHEN EXISTS (SELECT 1 FROM outcomes WHERE run_id = NEW.run_id)
             BEGIN SELECT raise(ABORT, 'the run has already ended'); END"""
@@ -674,6 +674,13 @@ class Store:
         """Seconds in which JANUS worked on the run, all starts together."""
         sql = "SELECT coalesce(sum(seconds), 0.0) FROM work WHERE run_id = ?"
         return self._one(sql, run_id)[0]
+
+    def size(self, run_id: str) -> int:
+        """How many pieces of evidence the run has. It only ever grows."""
+        parts = (f"(SELECT count(*) FROM {t} WHERE run_id = :run)" for t in EVIDENCE)
+        with self._guard():
+            sql = f"SELECT {' + '.join(parts)}"
+            return self._db.execute(sql, {"run": run_id}).fetchone()[0]
 
     def requests(self, run_id: str) -> list[Request]:
         """Oldest first."""

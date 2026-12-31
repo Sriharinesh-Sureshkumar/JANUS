@@ -13,7 +13,7 @@ them.
 
 import ast
 import json
-import math
+import re
 import sqlite3
 import threading
 import time
@@ -27,14 +27,22 @@ from typing import TypedDict
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import START, StateGraph
-from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import StateSnapshot
 from langsmith import tracing_context
 from pydantic import ValidationError
 
-from janus_agents.gate import Gate, GateError, diff
-from janus_agents.models import Fix, Outcome, Record, ReproTest, Run
+from janus_agents.gate import Gate, GateError, diff, explain
+from janus_agents.models import (
+    Fix,
+    Judgement,
+    Outcome,
+    Purpose,
+    Record,
+    ReproTest,
+    Run,
+)
 from janus_agents.sandbox import SandboxError
-from janus_agents.store import REQUESTS, EvidenceError, Store
+from janus_agents.store import REQUESTS, EvidenceError, Store, sha256
 
 BEAT = 30  # seconds between two notes of the working time
 REPLY = 200_000  # the longest reply that is read, in characters
@@ -73,11 +81,12 @@ class FlowLimits:
     def __post_init__(self) -> None:
         for field in fields(self):
             value = getattr(self, field.name)
-            least = 0 if field.name in ("seconds", "wait") else 1
-            if field.type is int and type(value) is not int:
-                raise ValueError(f"{field.name} must be a whole number")
-            if not (math.isfinite(value) and value >= least):
-                raise ValueError(f"{field.name} must be at least {least}")
+            whole = field.type is int
+            if type(value) is not int and (whole or type(value) is not float):
+                raise ValueError(f"{field.name} must be a {'whole ' * whole}number")
+            least, most = int(whole), 1_000_000
+            if not least <= value <= most:  # also refuses nan
+                raise ValueError(f"{field.name} must be from {least} to {most}")
         if self.requests > REQUESTS:
             raise ValueError(f"requests must be at most {REQUESTS}")
 
@@ -96,6 +105,8 @@ class State(TypedDict):
     outcome: str
     reason: str
     fix: str | None
+    size: int  # how much evidence there was
+    seal: str  # a fingerprint of all of the above, to notice damage
 
 
 _BEGIN: State = {
@@ -110,7 +121,14 @@ _BEGIN: State = {
     "outcome": "",
     "reason": "",
     "fix": None,
+    "size": 0,
+    "seal": "",
 }
+
+
+def _seal(state: Mapping) -> str:
+    values = {name: value for name, value in state.items() if name != "seal"}
+    return sha256(json.dumps(values, sort_keys=True).encode())
 
 
 def _end(outcome: Outcome, reason: str, fix: str | None = None) -> dict:
@@ -180,9 +198,12 @@ class Flow:
         ask: Ask,
         limits: FlowLimits = FlowLimits(),  # noqa: B008, it cannot be changed
     ) -> None:
+        if gate.run != run:
+            raise ValueError("The gate belongs to another run")
         self._store, self._run, self._gate = store, run, gate
         self._ask_model, self._limits = ask, limits
         self._clock: _Clock | None = None
+        self._failure: Exception | None = None  # what went wrong inside a step
 
     def _file(self, name: str) -> Path:
         """Next to the evidence, so that every JANUS with this store uses the same."""
@@ -193,63 +214,74 @@ class Flow:
         """Work until the run has ended. Stop it at any time, and call this again."""
         with self._only_one(), tracing_context(enabled=False):
             # Tracing would send the project's code to an outside service.
+            self._failure = None
             if done := self._store.outcome(self._run.id):
                 return done
             with _Clock(self._store, self._run) as self._clock:
-                try:
-                    self._go_on()
-                except sqlite3.DatabaseError as error:
-                    # The store has its own kind of error, so this is the progress.
-                    if type(error) is not sqlite3.DatabaseError:
-                        raise FlowError(f"Cannot save the progress: {error}") from error
-                    self._set_progress_aside()
-                    if not self._store.outcome(self._run.id):
-                        self._go_on()
+                self._go_on()
             outcome = self._store.outcome(self._run.id)
             if outcome is None:
                 raise FlowError("The flow ended without an outcome")
             return outcome
 
     def _go_on(self) -> None:
-        saved = sqlite3.connect(self._file("progress"), check_same_thread=False)
+        """From the saved progress if it is of any use, or else from the beginning.
+
+        Beginning again loses nothing, because it uses everything in the evidence store.
+        """
+        progress = self._file("progress")
+        for last, saved in enumerate((progress.exists(), False)):
+            try:
+                if not saved:
+                    self._set_progress_aside()
+                if self._go(progress, saved) or self._store.outcome(self._run.id):
+                    return
+            except Exception as error:
+                # Damaged progress can cause any kind of error, but not inside a step.
+                if self._failure is not None:
+                    raise self._failure from None
+                code = getattr(error, "sqlite_errorcode", None)
+                if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                    raise FlowError("Another program uses the progress") from error
+                if self._store.outcome(self._run.id):
+                    return
+                if last:
+                    raise FlowError(f"Cannot save the progress: {error}") from error
+
+    def _go(self, progress: Path, saved: bool) -> bool:
+        """Return False if the saved progress does not fit."""
+        opened = sqlite3.connect(progress, check_same_thread=False)
         try:
-            graph = self._graph().compile(checkpointer=SqliteSaver(saved))
+            graph = self._graph().compile(checkpointer=SqliteSaver(opened))
             config = {
                 "configurable": {"thread_id": self._run.id},
                 "recursion_limit": 10_000,  # our own limits end the flow long before
             }
-            fits = self._fits(graph, config)
-            graph.invoke(None if fits else _BEGIN, config, durability="sync")
-        finally:
-            saved.close()
-
-    def _fits(self, graph: CompiledStateGraph, config: dict) -> bool:
-        """Whether the saved progress can be read and belongs to the evidence.
-
-        If not, the flow begins again, and uses everything in the evidence store.
-        """
-        try:
-            found = graph.get_state(config)
-            state = found.values
-            if not found.next or state.keys() != _BEGIN.keys():
+            if saved and not self._fits(graph.get_state(config)):
                 return False
-            for sha in [*state["proven"], *(sha for sha, _ in state["tests"] if sha)]:
-                self._store.test(sha)
-            for sha in [sha for sha, _ in state["fixes"] if sha]:
-                self._store.fix(sha)
-            kind = self._store.fix if state["fix_round"] else self._store.test
-            for sha in state["waiting"]:
-                kind(sha)
+            graph.invoke(None if saved else _BEGIN, config, durability="sync")
             return True
-        except sqlite3.Error:
-            raise
-        except Exception:  # damaged data can cause any kind of error
-            return False
+        finally:
+            opened.close()
+
+    def _fits(self, found: StateSnapshot) -> bool:
+        state = found.values
+        return (
+            state.keys() == _BEGIN.keys()
+            and state["seal"] == _seal(state)
+            and (
+                found.next == (state["next"],)
+                # Killed after a step was saved, but before it was marked as done.
+                or (not found.next and any(t.name != "finish" for t in found.tasks))
+            )
+            # Otherwise the evidence is older, for example from a backup.
+            and state["size"] <= self._store.size(self._run.id)
+        )
 
     def _set_progress_aside(self) -> None:
-        """Nothing is lost: beginning again uses everything in the evidence store."""
         progress = self._file("progress")
-        progress.replace(self._file("progress-damaged"))
+        if progress.exists():
+            progress.replace(self._file("progress-old"))
         for end in ("-wal", "-shm"):
             progress.with_name(progress.name + end).unlink(missing_ok=True)
 
@@ -264,20 +296,40 @@ class Flow:
         graph = StateGraph(State)
         names = [*steps, "finish"]
         for name, step in steps.items():
-            graph.add_node(name, partial(self._limited, step))
+            graph.add_node(name, self._watched(partial(self._limited, step)))
             graph.add_conditional_edges(name, lambda state: state["next"], names)
-        graph.add_node("finish", self._finish)
+        graph.add_node("finish", self._watched(self._finish))
         graph.add_edge(START, "write_tests")
         return graph
 
+    def _watched(self, step: Callable[[State], dict]) -> Callable[[State], dict]:
+        def watched(state: State) -> dict:
+            try:
+                return step(state)
+            except Exception as error:
+                self._failure = error
+                raise
+
+        return watched
+
     def _limited(self, step: Callable[[State], dict], state: State) -> dict:
-        try:
-            self._check_time()
-            changes = step(state)
-        except _Stop as stop:
-            changes = _end(Outcome.ESCALATED, str(stop))
+        # A good fix may have been found just before a crash.
+        if not (changes := self._accepted()):
+            try:
+                self._check_time()
+                changes = step(state)
+            except _Stop as stop:
+                changes = _end(Outcome.ESCALATED, str(stop))
         self._clock.note()
-        return changes
+        changes = changes | {"size": self._store.size(self._run.id)}
+        return changes | {"seal": _seal({**state, **changes})}
+
+    def _accepted(self) -> dict | None:
+        for verdict in self._store.verdicts(self._run.id):
+            if verdict.accepted:
+                reason = f"the gate accepted a fix: {verdict.reason}"
+                return _end(Outcome.VERIFIED_FIXED, reason, verdict.fix_sha)
+        return None
 
     def _check_time(self) -> None:
         if self._clock.seconds() > self._limits.seconds:
@@ -303,11 +355,10 @@ class Flow:
         changes = {}
         if state["waiting"]:
             sha, *waiting = state["waiting"]
-            found = self._patiently(partial(self._gate.prove, self._store.test(sha)))
-            if found.proven:
-                changes = {"proven": [*state["proven"], sha]}
+            if problem := self._why_not_proven(sha):
+                changes = {"tests": [*state["tests"], [sha, _short(problem)]]}
             else:
-                changes = {"tests": [*state["tests"], [sha, _short(found.reason)]]}
+                changes = {"proven": [*state["proven"], sha]}
             changes |= {"waiting": waiting}
             if waiting:
                 return changes | {"next": "prove_tests"}
@@ -316,6 +367,17 @@ class Flow:
         if state["test_round"] >= self._limits.test_rounds:
             return changes | _end(Outcome.UNPROVEN, "no test shows the bug")
         return changes | {"next": "write_tests"}
+
+    def _why_not_proven(self, sha: str) -> str | None:
+        test = self._store.test(sha)
+        for done in self._store.executions(self._run.id):
+            # The gate would give a stopped test another chance. Then beginning again
+            # could end differently, even after a fix was accepted.
+            if (done.purpose, done.test_sha) == (Purpose.REPRO_BEFORE, sha):
+                if done.judgement is Judgement.NO_RESULT:
+                    return explain(done, test)
+        found = self._patiently(partial(self._gate.prove, test))
+        return None if found.proven else found.reason
 
     def _write_fixes(self, state: State) -> dict:
         number = state["fix_round"] + 1
@@ -345,9 +407,8 @@ class Flow:
                 why = "the same as an earlier fix, apart from spacing and comments"
             else:
                 verdict = self._patiently(partial(self._gate.check, fix))
-                if verdict.accepted:
-                    reason = f"the gate accepted a fix: {verdict.reason}"
-                    return _end(Outcome.VERIFIED_FIXED, reason, sha)
+                if accepted := self._accepted():
+                    return accepted
                 why = _short(verdict.reason)
             changes = {"waiting": waiting, "fixes": [*state["fixes"], [sha, why]]}
             if waiting:
@@ -417,8 +478,6 @@ class Flow:
                 reply = self._ask_model(step, text)
                 if not isinstance(reply, str):
                     raise AskError("the reply is not text")
-            except sqlite3.Error as error:  # not to be taken for our saved progress
-                raise FlowError(f"Asking the model failed: {error}") from error
             except AskError as error:
                 if not left:
                     raise _Stop(f"the model does not reply: {error}") from error
@@ -511,9 +570,8 @@ def _meaning(path: str, content: str) -> str:
     """Python code without spacing and comments. Everything else stays as it is."""
     if path.endswith(".py"):
         # Comments in the first two lines can have an effect, such as an encoding.
-        special = [
-            line for line in content.split("\n")[:2] if line.lstrip(" \t\f")[:1] == "#"
-        ]
+        first = re.split(r"\r\n|\r|\n", content)[:2]
+        special = [line for line in first if line.lstrip(" \t\f")[:1] == "#"]
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
